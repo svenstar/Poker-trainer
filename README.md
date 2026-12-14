@@ -150,8 +150,12 @@ command interface and writes the flop strategies into `postflop/`. In the traine
 **Spots -> Flop sim** deals a solved spot (preflop played for you, both hands from the
 solve's ranges, the solved flop): the opponent plays the solve on the flop, your flop
 decisions are graded against it (an action the solve takes at least 25% of the time with
-your exact cards counts as right) and the hand tree shows the solve's frequencies. From
-the turn on, the bots play.
+your exact cards counts as right) and the hand tree shows the solve's frequencies. With
+TexasSolver installed (`solver_bin/`, see SOLVER.md) the turn and river are solved right
+then, from the ranges the flop line leaves (a second or two; `turn_solve.py`, cached in
+`solver_runs/turns/`): the opponent plays those solves too and your turn and river
+decisions are graded the same way. Without the solver (or on the phone) the bots play from
+the turn on.
 
 To check the coach, run `py -3.13 solver/coach_audit.py --minutes 30`: it plays whole
 final tables through the trainer's own hint, hand tree, ICM grade and ICM Coach popup

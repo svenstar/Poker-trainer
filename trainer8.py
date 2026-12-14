@@ -45,6 +45,7 @@ anywhere. Online tournament antes (12.5% of the big blind each), no rake.
 """
 
 import argparse
+import functools
 import math
 import queue
 import random
@@ -370,7 +371,8 @@ def sim_node(sim, s, move, adv, auto):
             "chosen": bucket(move, s) if move is not None else None,
             "bot": bucket(adv, s) if adv is not None else None, "auto": auto, "verdict": None,
             "range": 100 * combos / 1326, "grid": None, "hole": list(s.hole),
-            "spot": f"{s.position} \u00b7 flop (Pio solve{sim_label(sim, s)})", "cells": cells,
+            "spot": (f"{s.position} \u00b7 flop (Pio solve{sim_label(sim, s)})" if s.street == "flop"
+                     else f"{s.position} \u00b7 {s.street} (solved live)"), "cells": cells,
             "range_hands": sorted(types), "opps": [(opp_pos, opp_types)], "sim_mix": own}
 
 
@@ -555,7 +557,9 @@ class Analyst:
     def analyse(self, s, move, adv=None, auto=False):
         d = getattr(self, "director", None)
         sim = d.sim if (d is not None and hasattr(d, "sim")) else getattr(self, "hand_sim", None)
-        if sim is not None and s.street == "flop":
+        if s.street in ("turn", "river"):   # (solved on demand in the Flop sim drill)
+            sim = d.sim_for(s) if (d is not None and hasattr(d, "sim_for")) else None
+        if sim is not None and s.street != "preflop":
             node = sim_node(sim, s, move, adv, auto)
             if node is not None:
                 return node
@@ -746,6 +750,37 @@ def load_flop_sims():
     import flop_sims
     FLOP_SIMS = flop_sims.load_all()
     return FLOP_SIMS
+
+
+def street_solves(app, sim, hero=None):
+    """Turn and river solves for a Flop sim hand (turn_solve.py), or None: no solver here
+    (the phone / web build, or no solver_bin/), and the bots play the turn and river.
+    hero: (your two cards, your side "OOP" / "IP")."""
+    try:
+        import turn_solve
+    except ImportError:
+        return None
+    if not turn_solve.solver_installed():
+        return None
+    return turn_solve.StreetDirector(sim, BB, hero=hero,
+                                     notify=lambda text: app.events.put(("toast", text)))
+
+
+@functools.lru_cache(maxsize=1)
+def street_solves_on():
+    """Whether Flop sim hands get turn / river solves here (checked once)."""
+    try:
+        import turn_solve
+    except ImportError:
+        return False
+    return turn_solve.solver_installed()
+
+
+def street_ready(app, s):
+    """The turn / river solve for this decision if it's there already (never waits)."""
+    d = getattr(app, "director", None)
+    streets = getattr(d, "streets", None)
+    return streets.ready(s) if streets is not None else None
 
 
 def load_study_table():
@@ -1210,7 +1245,7 @@ class Paced:
                 time.sleep(think_pause(app.speed))
         app.board_seen_len = max(getattr(app, "board_seen_len", 0), len(s.board))
         sim_move = None
-        if app.mode == "Spots" and app.director and s.street == "flop" and \
+        if app.mode == "Spots" and app.director and s.street != "preflop" and \
                 hasattr(app.director, "flop_move") and s.my_seat == app.director.villain:
             sim_move = app.director.flop_move(s, sample=True)
         if (sim_move is None and app.mode in ("Play", "Final table") and s.street == "flop"
@@ -1286,6 +1321,9 @@ def game_loop(app, args):
                     time.sleep(0.2)
                     continue
                 app.director = flop_sims.SimDirector(sim, hero, vseat, BB, rng)
+                from cards import name as card_name
+                app.director.streets = street_solves(
+                    app, sim, ([card_name(deck[0]), card_name(deck[1])], sim.side_of(hero)))
                 depth = sim.depth
                 hand_stacks = [int(depth * BB)] * n
             elif mode == "Spots":
@@ -1333,6 +1371,8 @@ def game_loop(app, args):
             if replay:  # the same cards, seats, stacks and bots' random choices
                 deck, button, hand_stacks, used_no, depth, app.director = last
                 hand_stacks = list(hand_stacks)
+                if getattr(app.director, "streets", None) is not None:
+                    app.director.streets.new_hand()   # (the replay may take another line)
             elif mode == "Final table" and ft_replay:
                 used_no, replay = used_ft, True
             else:
@@ -2123,8 +2163,9 @@ class Trainer:
                            lambda v: self.set_spot("side", v), 2)
         cv.create_text(x, y + 2, anchor="nw", width=x2 - x, fill=C["faint"], font=F(8),
                        text=f"Preflop is played for you; the flop and both hands come from the "
-                            f"solve ({cur.depth:g} bb). The opponent plays the solve on the flop; "
-                            f"from the turn on, the bots play.")
+                            f"solve ({cur.depth:g} bb). The opponent plays the solve on the flop"
+                            + ("; the turn and river are solved as they come." if street_solves_on()
+                               else "; from the turn on, the bots play."))
         return y + 48
 
     def open_solver(self):
@@ -3505,10 +3546,11 @@ class Trainer:
         """Up to three bet / raise sizes (raise-to, in chips) for the buttons."""
         if not s or not s.min_raise_to:
             return []
-        if (self.mode == "Spots" and s.street == "flop" and self.spot["scen"] == "Flop sim"
-                and self.current_sim() is not None):
+        sim = None
+        if self.mode == "Spots" and self.spot["scen"] == "Flop sim" and s.street != "preflop":
+            sim = self.current_sim() if s.street == "flop" else street_ready(self, s)
+        if sim is not None:
             # The solve's own sizes at this decision (all-in has its own button).
-            sim = self.current_sim()
             node = sim.node_for(s, BB)
             if node is not None:
                 out = []
@@ -4335,6 +4377,8 @@ class Trainer:
                         self.caption = caption_for(node)
         elif k == "notice":
             self.notice = ev[1]
+        elif k == "toast":
+            self.toast = ev[1]
         elif k == "icm_spot":
             self.icm_spot, self.icm_last = ev[1], None
         elif k == "icm_graded":

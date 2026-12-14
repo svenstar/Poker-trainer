@@ -4,7 +4,8 @@ into postflop/, and the drill that plays them.
 A drill hand: the preflop line is played for you (e.g. BTN opens, BB calls), the flop is the
 solved board, both hands are dealt from the solve's ranges, the opponent plays the solve's
 strategy for its exact cards on the flop, and your flop decisions are graded against it.
-From the turn on, the bots play as usual.
+The turn and river are solved when the hand gets there (turn_solve.py, desktop with
+TexasSolver installed); otherwise the bots play them as usual.
 """
 
 import json
@@ -328,10 +329,27 @@ class SimDirector:
             return ("fold", 0) if s.to_call else ("check", 0)
         return self._preflop(s, self.hero_pos != self.sim.opener)
 
+    # Turn and river: solved on demand when the solver is installed (turn_solve.py, the
+    # desktop trainer sets self.streets); otherwise None and the bots play them.
+    streets = None
+
+    def sim_for(self, s):
+        """The solve for s's street: the flop solve, a turn / river solve, or None."""
+        if s.street == "flop":
+            return self.sim
+        if self.streets is not None and s.street in ("turn", "river"):
+            try:
+                return self.streets.sim_for(s)
+            except Exception:   # noqa: BLE001  (a solve that goes wrong: the bots play on)
+                return None
+        return None
+
     def flop_move(self, s, sample):
-        if s.street != "flop":
+        """The solve's move (flop, and turn / river when they're solved), or None."""
+        sim = self.sim_for(s)
+        if sim is None:
             return None
-        return self.sim.pick(s, self.bb, self.rng if sample else None)
+        return sim.pick(s, self.bb, self.rng if sample else None)
 
 
 # ---------------------------------------------------------------- the nearest solved flop
