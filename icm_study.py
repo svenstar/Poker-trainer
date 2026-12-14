@@ -673,6 +673,29 @@ def solve_jam(stacks, value, hero, iters=40, posts=None, responders=None, fold_t
     jam = J.avg
     calls = {i: C[i].avg for i in sp.behind}
     out = {names[h]: gain[h] for h in range(n)}
+    # How the hand goes on average: the chance of a jam, of everyone folding to it, and of
+    # each caller being the first to call (with the jammer's average equity then).
+    p_jam = p_steal = 0.0
+    called = {i: [0.0, 0.0] for i in sp.behind}
+    for h in range(n):
+        m = COMBOS[names[h]] / 1326 * jam[h]
+        if m <= 0:
+            continue
+        p_jam += m
+        p_reach = 1.0
+        for i, (num, den, tnum, k, pm, wi, li) in zip(sp.behind, rows):
+            d = den[h]
+            pc = d / 1225.0
+            if pm is not None:
+                pc = pc / pm[h] if pm[h] > 0 else 0.0
+            if pc > 0:
+                c = called[i]
+                c[0] += m * p_reach * pc
+                c[1] += m * p_reach * pc * (num[h] / d if d > 1e-12 else 0.5)
+            p_reach *= 1 - pc
+        p_steal += m * p_reach
+    lines = {"jam": p_jam, "steal": p_steal,
+             "called": {i: (c[0], c[1] / c[0] if c[0] > 0 else 0.5) for i, c in called.items()}}
 
     def call_share(i):
         if i not in priors:
@@ -681,7 +704,7 @@ def solve_jam(stacks, value, hero, iters=40, posts=None, responders=None, fold_t
         return _share_w([c * p for c, p in zip(calls[i], priors[i])]) / tot if tot else 0.0
     return {"gain": out, "share": _share([h for h in ORDER if out[h] > 0]),
             "calls": {i: (call_share(i), need[i]) for i in sp.behind}, "spot": sp,
-            "jam_range": jam, "call_ranges": calls, "priors": priors}
+            "jam_range": jam, "call_ranges": calls, "priors": priors, "lines": lines}
 
 
 def _solve_jam_reference(stacks, value, hero, iters=40, posts=None, responders=None,
@@ -1785,6 +1808,7 @@ class ICMWindow:
         # Bounty tournaments (ICM tab): "Off", "PKO" (half the bounty in cash, half on the
         # winner's head) or "Knockout" (all of it in cash). Bounties in starting bounties.
         self.bounty_mode = "Off"
+        self.fgs = False   # ICM tab: FGS (one hand ahead, fgs.py) instead of plain ICM
         self.bounty0 = 20_000.0
         self.bounties = [1.0] * len(self.stacks)
         self.scenario, self.jammer = "jam", 0
@@ -1938,6 +1962,14 @@ class ICMWindow:
 
     def set_bounty_mode(self, m):
         self.bounty_mode = m
+        if m != "Off":
+            self.fgs = False   # (FGS is for plain ICM)
+        self.solve()
+
+    def set_fgs(self, v):
+        self.fgs = v
+        if v:
+            self.bounty_mode = "Off"
         self.solve()
 
     def bounty_dollars(self):
@@ -2006,6 +2038,9 @@ class ICMWindow:
             from bounty import pko_value
             mode = "progressive" if self.bounty_mode == "PKO" else "knockout"
             return pko_value(self.pays(), self.bounty_dollars(), self.stacks, mode)
+        if self.tab == "ICM" and self.fgs:
+            from fgs import fgs_value
+            return fgs_value(self.pays())
         if self.tab == "ICM":
             return icm_value(self.pays())  # dollars
         s = self.sat
@@ -2085,10 +2120,12 @@ class ICMWindow:
         st = self.cur_stacks()
         n = len(st)
         pos = positions(n)
-        rp = risk_premiums(st, self.value_fn())
+        fgs_on = self.tab == "ICM" and self.fgs and not self.bounty_on()
+        # (FGS would take about a minute for the whole matrix: plain ICM here)
+        rp = risk_premiums(st, icm_value(self.pays()) if fgs_on else self.value_fn())
         x0, y0 = 470, 60
-        cv.create_text(x0, y0, text="Risk premium matrix", fill=C["text"], anchor="w",
-                       font=FH(12))
+        cv.create_text(x0, y0, text="Risk premium matrix" + ("  (plain ICM, not FGS)"
+                       if fgs_on else ""), fill=C["text"], anchor="w", font=FH(12))
         cv.create_text(x0, y0 + 16, text="Extra equity (percentage points over chip EV's 50%) "
                        "the player in the row needs to call an all-in\nfrom the player in the "
                        "column, with no blinds in the pot.", fill=C["dim"], anchor="nw", font=F(9))
@@ -2184,6 +2221,10 @@ class ICMWindow:
             from bounty import pko_equity
             eq = pko_equity(self.stacks, self.pays(), self.bounty_dollars())
             y = self.stack_rows(96, eq, "ICM + bounty", money)
+        elif self.fgs:
+            from fgs import fgs
+            eq = fgs(self.stacks, self.pays())
+            y = self.stack_rows(96, eq, "FGS equity", money)
         else:
             eq = icm(self.stacks, self.pays())
             y = self.stack_rows(96, eq, "ICM equity", money)
@@ -2209,7 +2250,22 @@ class ICMWindow:
             T.app_button(self, bx, y, w, 26, m, C["accent"] if on else C["card2"],
                          lambda v=m: self.set_bounty_mode(v), fg="white" if on else C["dim"])
             bx += w + 6
+        mx = bx + 24
+        cv.create_text(mx, y + 13, text="Model", fill=C["dim"], anchor="w", font=F(9))
+        mx += 46
+        for on_fgs, m in ((False, "ICM"), (True, "FGS")):
+            w = T.text_w(m, FH(9)) + 22
+            on = on_fgs == self.fgs
+            off = on_fgs and self.bounty_mode != "Off"
+            T.app_button(self, mx, y, w, 26, m, C["accent"] if on else C["card2"],
+                         lambda v=on_fgs: self.set_fgs(v),
+                         fg="white" if on else C["faint"] if off else C["dim"])
+            mx += w + 6
         if self.bounty_mode == "Off":
+            if self.fgs:
+                cv.create_text(x, y + 42, text="FGS: ICM after one more hand (the blinds move "
+                               "on, played push/fold at the ICM equilibrium). Slower: a few "
+                               "seconds per change.", fill=C["faint"], anchor="w", font=F(8))
             return
         bx, y = x, y + 32
         cv.create_text(bx, y + 13, text="Starting bounty", fill=C["dim"], anchor="w",
@@ -2358,6 +2414,8 @@ class ICMWindow:
         model = "ICM" if self.tab == "ICM" else self.sat_type.lower() + " satellite"
         if self.bounty_on():
             model = f"ICM + {self.bounty_mode} bounties"
+        elif self.tab == "ICM" and self.fgs:
+            model = "FGS"
         cv.create_text(x0, 96, text=title, fill=C["text"], anchor="w", font=FH(11))
         cv.create_text(x0, 118, text=f"{model}: {go.lower()} {100 * self.res['share']:.1f}% "
                        f"of hands   ·   chip EV: {100 * self.chip['share']:.1f}%",
