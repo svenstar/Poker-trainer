@@ -54,6 +54,15 @@ Nothing else to install, no account, nothing goes online.
   VPIP, PFR, limps, 3-bets and their showdowns, typed as Nit / Reg / Passive / Wild. The
   report shows your results in pots against each type and your call/fold mistakes facing
   each type's jams. `python player_types.py GG-hands.zip --out types.md`
+- **Full MTT** (Final table > Session: Full MTT): a whole GG tournament at one 8-max
+  table, from level 1 or a late registration to your bust or the win, with no clock. Each
+  level lasts the hands a real table plays in it. The rest of the field is simulated: other
+  tables bust players, and new players fill your empty seats. Your all-in decisions are graded
+  in prize money (ICM with the field), PKO and Mystery bounties count in your result, and
+  every decision goes into My report as "Full MTT". The presets are in `mtt_presets.json`,
+  where you can add or edit any tournament. Each number is marked measured (from your hand
+  histories) or guess. `python mtt_sim.py --list`; `python mtt_sim.py Winter --sim 3`
+  shows how fast the simulated field shrinks.
 - **FGS** (ICM tab, Model: ICM / FGS): ICM that looks one hand ahead. The button moves on
   and the next hand is played push/fold at the ICM equilibrium, so a short stack about to
   post the big blind is worth less than plain ICM says (`fgs.py`). Slower: a few seconds
