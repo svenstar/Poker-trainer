@@ -36,6 +36,10 @@ Nothing else to install, no account, nothing goes online.
   Final table is kept across sessions (`decision_log.jsonl`, this PC only). The report shows
   your weakest spots (situation, position, depth) with accuracy, the trend over the last two
   weeks, bb lost and the hands you miss most. `python decision_log.py` prints it as Markdown.
+  Postflop decisions on a flop with no solve in the library are logged but not graded,
+  because the bot's play there is its own guess. Every hand you play also goes to
+  `hand_log.jsonl` with everyone's cards, the board, all actions and your result:
+  `python decision_log.py --hands 5`.
 - **Drill my leaks** (Drill > Spot > My leaks): deals the spots you get wrong most often more
   often, and your strong spots rarely. Add your GG hands with
   `python hand_history.py GG-hands.zip --log` and they count too.

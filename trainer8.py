@@ -2028,6 +2028,7 @@ class Trainer:
         self.ft_level_hands = FTL.LEVEL_HANDS   # Final table: hands per blind level
         # Full MTT (mtt_sim.py): a whole tournament from a preset (mtt_presets.json)
         self.ft_kind = "Final table"   # or "Full MTT"
+        self._hand_decisions = []      # this hand's graded decisions (hand_log.jsonl)
         self.mtt_presets = []
         try:
             import mtt_sim
@@ -4073,6 +4074,10 @@ class Trainer:
         if f:
             text, col = self.caption or ((("Same as the bot", C["good"]) if f["same"] else
                                           ("The bot plays it differently", C["bad"])))
+            if f.get("unsolved") and not (self.caption and self.caption_node and
+                                          self.caption_node.get("ev_n", 0) >= 40):
+                # No solve for this flop: the bot's play is a heuristic, not a grade.
+                text, col = "No solve for this flop: bot's guess, not graded", C["card2"]
             self.rrect(x + 12, y + 12, x + 24 + text_w(text, FH(8)), y + 32, 10, fill=col,
                        outline="")
             cv.create_text(x + 18, y + 22, anchor="w", fill="white", font=FH(8), text=text)
@@ -4447,6 +4452,12 @@ class Trainer:
             self.notice = ""
         elif k == "hand_over":
             _, r, result, was_replay, holes = ev
+            if not was_replay and self._hand_decisions:
+                try:
+                    self.log_hand(r, result, holes)
+                except Exception:
+                    pass
+            self._hand_decisions = []
             self.state = None
             self.fold_choice = False
             self.final = r
@@ -4583,6 +4594,7 @@ class Trainer:
             self.fold_choice = True
 
     def reset_hand(self, button, stacks):
+        self._hand_decisions = []
         self.ev_worker.cancel()
         self._runout = None
         self.pot_final = 0
@@ -4618,9 +4630,11 @@ class Trainer:
         else:
             spot = s.street.capitalize()
         self.feedback = {"you": you, "bot": bot, "same": same, "spot": f"{spot} · {s.position}"}
+        graded_by = "ranges" if s.street == "preflop" else "bot"
         for node in reversed(self.tree):
             if node["hero"] and node["verdict"] is None and not node["auto"]:
                 if node.get("sim_mix"):
+                    graded_by = "solve"
                     # The solve mixes: an action it takes at least a quarter of the time with
                     # your exact cards counts as right too.
                     mix, ch = node["sim_mix"], bucket(move, s)
@@ -4632,8 +4646,9 @@ class Trainer:
                     node["options"].append((node["chosen"], key_label(node["chosen"]), 0.0,
                                             ACT_COLOURS.get(node["chosen"][0], RAISE_COLOURS[0])))
                 break
+        self.feedback["unsolved"] = graded_by == "bot"
         if not self.replaying:
-            self.log_decision(s, spot, you, bot, self.feedback["same"])
+            self.log_decision(s, spot, you, bot, self.feedback["same"], graded_by)
         self.refresh_chart()
         last = next((n for n in reversed(self.tree) if n["hero"] and n["verdict"] is not None
                      and not n["auto"]), None)
@@ -4656,13 +4671,54 @@ class Trainer:
         self.draw()
         self.replies.put(move)
 
-    def log_decision(self, s, spot, you, bot, same):
-        """Keep this graded decision (decision_log.jsonl): the report and Drill my leaks."""
+    def log_decision(self, s, spot, you, bot, same, graded_by=None):
+        """Keep this graded decision (decision_log.jsonl): the report and Drill my leaks.
+        Postflop with no solve for the flop, the "best" play is only the bot's own guess
+        (graded_by "bot"): kept, but not counted as a grade."""
         import decision_log
         hand = hand_type_of(s.hole) if s.hole and len(s.hole) == 2 else None
         mode = "Full MTT" if self.mode == "Final table" and self.is_mtt() else self.mode
+        extra = {"cards": [name(c) if not isinstance(c, str) else c for c in s.hole or []],
+                 "board": [name(c) if not isinstance(c, str) else c for c in s.board or []],
+                 "hand_no": self.hand_key[0] if self.hand_key else None}
         decision_log.record(mode, s.street, spot, s.position, self.hand_depth, hand,
-                            you, bot, same)
+                            you, bot, same, graded_by=graded_by, extra=extra)
+        self._hand_decisions.append({"street": s.street, "you": you, "best": bot,
+                                     "right": same if graded_by != "bot" else None,
+                                     "graded_by": graded_by})
+
+    def log_hand(self, r, result, holes):
+        """The whole hand in hand_log.jsonl: everyone's cards, the board, every action and
+        your result (python decision_log.py --hands 5)."""
+        import decision_log
+        if not r:
+            return
+        pos = r.get("positions") or {}
+        start = r.get("stacks") or []
+        names = {}
+        if self.mode == "Final table" and self.ft is not None and self.ft_seats and \
+                len(self.ft_seats) == len(start):
+            names = {e: self.ft.name(x) for e, x in enumerate(self.ft_seats)}
+        players = [{"pos": pos.get(e, pos.get(str(e), "")), "stack_bb": round(st_ / BB, 2),
+                    "cards": holes[e] if e < len(holes) else None, "name": names.get(e, ""),
+                    "you": e == 0} for e, st_ in enumerate(start)]
+        acts = [{"street": st_, "pos": pos.get(seat, ""), "action": a,
+                 "bb": round(amt / BB, 2) if amt else 0}
+                for st_, seat, a, amt in r.get("history", ())]
+        last = max((["preflop", "flop", "turn", "river"].index(a["street"]) for a in acts),
+                   default=0)
+        shown = bool(r.get("shown"))
+        board = list(r.get("board") or [])[:5 if shown else [0, 3, 4, 5][last]]
+        mode = "Full MTT" if self.mode == "Final table" and self.is_mtt() else self.mode
+        event = None
+        if self.mode == "Final table" and self.ft is not None:
+            event = (f"{self.ft.table_no} \u00b7 level {self.ft.level} {self.ft.blinds()} "
+                     f"\u00b7 hand {self.ft.hands}") if self.is_mtt() else \
+                f"Final table #{self.ft.table_no} \u00b7 hand {self.ft.hands}"
+        decision_log.record_hand({"mode": mode, "event": event, "players": players,
+                                  "board": board, "actions": acts,
+                                  "result_bb": round(result[0] / BB, 2),
+                                  "decisions": list(self._hand_decisions)})
 
     def do_fold(self):
         if self.state:
