@@ -31,6 +31,12 @@ def expand(range_text, board):
     for item in filter(None, (x.strip() for x in range_text.split(","))):
         name, _, f = item.partition(":")
         f = float(f) if f else 1.0
+        if len(name) == 4:          # one exact combo ("AhKd": a turn / river solve's range)
+            a, b = name[:2], name[2:]
+            k = INDEX.get(frozenset((a, b)))
+            if k is not None and a not in dead and b not in dead:
+                w[k] = max(w[k], round(f * 1000))
+            continue
         r1, r2 = name[0], name[1]
         kind = name[2] if len(name) > 2 else ("" if r1 == r2 else "both")
         for s1 in SUITS:
