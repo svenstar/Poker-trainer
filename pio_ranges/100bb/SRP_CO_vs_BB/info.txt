@@ -1,0 +1,6 @@
+SRP_CO_vs_BB at 100 bb: CO opens 2.40, BB calls
+Starting pot: 6.30 bb   Effective stack: 97.60 bb
+OOP: BB (61.3% of hands)   IP: CO (37.8% of hands)
+In PioSOLVER: paste OOP_BB.txt as the OOP range and IP_CO.txt as the IP range,
+set the pot to 6.30 and the effective stack to 97.60 (or x100 if you use chips).
+Approximation: no sims deeper than 60 bb, so these are the 60 bb preflop ranges and sizes with 100 bb stacks (40 bb more behind). Replace with real 100 bb ranges (solver/pio_ranges.py --depths 100) once you have 100 bb sims.

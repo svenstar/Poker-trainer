@@ -32,6 +32,21 @@ The depths that come up most in MTTs on GG (20/30/40 bb) and the 7 most common s
 Expected to take about 30 h from 14 Dec evening. Rough times per flop: 20 bb SRP ~1.6 min,
 20 bb 3BP ~0.2–0.5 min, 30–40 bb SRP 2–4 min.
 
+## Queued next: 100 bb (starts by itself when the 20/30/40 bb run ends)
+
+Early in a tournament you're 60-100 bb deep, and the library had nothing above 60 bb, so the
+trainer couldn't grade postflop play there. Your sims only go up to 60 bb, so
+`pio_ranges/100bb/` holds the **60 bb preflop ranges and sizes with 100 bb stacks** (40 bb more
+behind). That's an approximation: opening ranges barely change from 60 to 100 bb, 3-bet ranges
+somewhat more. Replace it with `solver/pio_ranges.py --depths 100` once you have 100 bb sims.
+Same 7 spots, 546 flops:
+
+    python3 solver/library_builder.py --depths 100 \
+      --spots SRP_BTN_vs_BB,SRP_CO_vs_BB,SRP_SB_vs_BB,SRP_HJ_vs_BB,SRP_LJ_vs_BB,3BP_BB_vs_BTN,3BP_SB_vs_BTN
+
+Deep solves are slower and need more memory than 40 bb. The time per flop gets measured
+on the first few flops (expect well over a day in total).
+
 ## Skipped for now (run later)
 
 1. **Limped pots, SB vs BB, at 30 and 40 bb** (`LP_SB_vs_BB`; 156 flops). These were in the first
