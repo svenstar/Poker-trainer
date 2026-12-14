@@ -42,7 +42,11 @@ def test_loose_showdown_detected():
         "aa11: raises 10,875 to 11,875 and is all-in", "aa11: raises 10,875 to 11,875 and is all-in"
     ).replace("aa11: shows [Ah Kc]", "aa11: shows [7h 2c]")
     prof = P.profiles(H.parse(text))
-    assert prof[("555", "aa11")].loose_shows == 1    # 72o jammed (UTG, 4-handed)
+    assert prof[("555", "aa11")].loose_shows == 0    # 72o jammed at 12 bb: standard when short
+    deep = text.replace("Seat 1: aa11 (12,000 in chips)", "Seat 1: aa11 (30,000 in chips)")
+    deep = deep.replace("aa11: raises 10,875 to 11,875 and is all-in",
+                        "aa11: raises 28,875 to 29,875 and is all-in")
+    assert P.profiles(H.parse(deep))[("555", "aa11")].loose_shows == 1   # 72o jammed at 30 bb
 
 
 def test_report_runs():

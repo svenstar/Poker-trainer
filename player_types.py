@@ -9,7 +9,8 @@ loose player). Each profile with enough hands gets a type:
   Nit        plays very few hands (VPIP under 14%)
   Reg        solid: VPIP 14-30%, raises most hands it plays
   Passive    plays lots of hands but mostly calls / limps (a "calling station" type)
-  Wild       plays lots of hands and raises them (or showed down trash it raised / jammed)
+  Wild       plays lots of hands and raises them (or showed down trash it opened early or
+             jammed deeper than 15 bb; blind defence and short-stack jams don't count)
   Unknown    too few hands seen to tell
 
 Then, for every hand where you put chips in voluntarily against exactly one typed opponent
@@ -34,6 +35,7 @@ TYPES = ("Nit", "Reg", "Passive", "Wild", "Unknown")
 MIN_HANDS = 12
 EARLY = ("UTG", "UTG1", "UTG2", "LJ")   # an open from here should be a strong range
 WEAK_SHOWN = 0.45                        # shown hand outside the top 45%: a loose play
+SHORT_BB = 15                            # at or under this stack, wide jams are standard
 
 
 @dataclass
@@ -129,11 +131,15 @@ def profiles(hands):
                 act, before, allin = r["first"]
                 p.shown.append((hc, act + (" all-in" if allin else ""), pos.get(n, "")))
                 weak = TOP.get(hc, 1.0) > WEAK_SHOWN
+                where = pos.get(n, "")
+                deep = h.stacks.get(n, 0.0) / h.bb >= SHORT_BB
                 raised_first = act == "raises" and before == 0
-                if weak and raised_first and (pos.get(n) in EARLY or allin):
+                # Standard plays don't count: wide jams when short, blind defence.
+                if weak and raised_first and deep and (where in EARLY or allin):
                     p.loose_shows += 1
-                elif weak and act == "calls" and before >= 1 and TOP.get(hc, 1.0) > 0.6:
-                    p.loose_shows += 1   # called a raise with trash
+                elif (weak and act == "calls" and before >= 1 and TOP.get(hc, 1.0) > 0.6
+                      and where not in ("SB", "BB") and deep):
+                    p.loose_shows += 1   # cold-called a raise with trash
     return prof
 
 
