@@ -73,3 +73,34 @@ def test_report_text_aligns_columns(tmp_path):
 def test_depth_bands():
     assert [D.band(d) for d in (2.5, 10, 15, 30, 80, None)] == [
         "under 10 bb", "under 10 bb", "10-25 bb", "25-50 bb", "50+ bb", "?"]
+
+
+def test_bot_guesses_are_kept_but_not_graded(tmp_path):
+    p = tmp_path / "log.jsonl"
+    D.record("Full MTT", "flop", "Flop", "LJ", 100, "KK", "Bet 4.5", "Check", False,
+             path=p, graded_by="bot", extra={"board": ["Jh", "Th", "8c"]})
+    D.record("Full MTT", "flop", "Flop", "BTN", 40, "AK", "Bet 2", "Bet 2", True,
+             path=p, graded_by="solve")
+    assert [r["graded_by"] for r in D.load(p)] == ["solve"]
+    every = D.load(p, ungraded=True)
+    assert len(every) == 2 and every[0]["board"] == ["Jh", "Th", "8c"]
+
+
+def test_hand_log_round_trip(tmp_path):
+    p = tmp_path / "hands.jsonl"
+    D.record_hand({"mode": "Full MTT", "event": "Winter Voyage · level 3", "board":
+                   ["Jh", "Th", "8c"],
+                   "players": [{"pos": "LJ", "stack_bb": 102.2, "cards": ["Kd", "Ks"],
+                                "you": True},
+                               {"pos": "BB", "stack_bb": 80, "cards": ["9h", "7h"]}],
+                   "actions": [{"street": "preflop", "pos": "LJ", "action": "raise", "bb": 2.25},
+                               {"street": "preflop", "pos": "BB", "action": "call", "bb": 2.25},
+                               {"street": "flop", "pos": "BB", "action": "check", "bb": 0},
+                               {"street": "flop", "pos": "LJ", "action": "raise", "bb": 4.5}],
+                   "result_bb": -102.2,
+                   "decisions": [{"street": "flop", "you": "Bet 4.5", "best": "Check",
+                                  "right": None, "graded_by": "bot"}]}, path=p)
+    hands = D.load_hands(p)
+    assert len(hands) == 1
+    text = D.hand_text(hands[0])
+    assert "FLOP  [Jh Th 8c]" in text and "Kd Ks" in text and "not graded (bot)" in text

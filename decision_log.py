@@ -8,6 +8,7 @@ GGPoker hands. A spot is (situation, position, depth band), e.g. "Vs open · BB 
     python decision_log.py                 the report (Markdown) for everything logged
     python decision_log.py --days 30       only the last 30 days
     python decision_log.py --out report.md
+    python decision_log.py --hands 5       your last 5 hands in full (hand_log.jsonl)
 """
 
 import argparse
@@ -19,6 +20,7 @@ from collections import defaultdict
 from pathlib import Path
 
 FILE = Path(__file__).resolve().parent / "decision_log.jsonl"
+HAND_FILE = Path(__file__).resolve().parent / "hand_log.jsonl"   # every hand you played
 BANDS = ((10, "under 10 bb"), (25, "10-25 bb"), (50, "25-50 bb"), (1e9, "50+ bb"))
 MIN_ACCEPT = 0.15     # Drill my leaks: even your best spots still come up sometimes
 RECENT_DAYS = 14      # the trend compares the last two weeks with before
@@ -38,7 +40,7 @@ def spot_key(spot, position, depth):
 
 
 def record(mode, street, spot, position, depth, hand, you, best, right, loss_bb=None,
-           source="trainer", ref=None, path=None):
+           source="trainer", ref=None, path=None, graded_by=None, extra=None):
     """Append one decision. Never raises: a full disk mustn't stop a hand."""
     rec = {"t": datetime.datetime.now().isoformat(timespec="seconds"), "src": source,
            "mode": mode, "street": street, "spot": spot, "pos": position,
@@ -48,6 +50,10 @@ def record(mode, street, spot, position, depth, hand, you, best, right, loss_bb=
         rec["loss_bb"] = round(float(loss_bb), 3)
     if ref:
         rec["ref"] = ref
+    if graded_by:     # "ranges" (preflop), "solve" (a flop solve), "bot" (no solve: not graded)
+        rec["graded_by"] = graded_by
+    if extra:
+        rec.update(extra)
     try:
         with open(path or FILE, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec) + "\n")
@@ -57,7 +63,63 @@ def record(mode, street, spot, position, depth, hand, you, best, right, loss_bb=
     return rec
 
 
-def load(path=None, days=None):
+def record_hand(rec, path=None):
+    """Append one whole hand (cards, board, actions, result) to hand_log.jsonl."""
+    rec = {"t": datetime.datetime.now().isoformat(timespec="seconds"), **rec}
+    try:
+        with open(path or HAND_FILE, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec) + "\n")
+    except OSError:
+        pass
+    return rec
+
+
+def load_hands(path=None, last=None):
+    out = []
+    try:
+        lines = Path(path or HAND_FILE).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return out
+    for line in lines[-last:] if last else lines:
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            pass
+    return out
+
+
+def hand_text(h):
+    """One hand as text, the way a hand history reads."""
+    head = f"{h['t']}  {h.get('mode', '')}"
+    if h.get("event"):
+        head += f"  \u00b7  {h['event']}"
+    out = [head]
+    for p in h.get("players", []):
+        you = "  <- you" if p.get("you") else ""
+        out.append(f"  {p['pos']:<5} {p['stack_bb']:>6.1f} bb  {' '.join(p.get('cards') or [])}"
+                   f"  {p.get('name', '')}{you}")
+    street = None
+    for a in h.get("actions", []):
+        if a["street"] != street:
+            street = a["street"]
+            n = {"flop": 3, "turn": 4, "river": 5}.get(street)
+            board = f"  [{' '.join(h.get('board', [])[:n])}]" if n else ""
+            out.append(f" {street.upper()}{board}")
+        amt = f" {a['bb']:g} bb" if a.get("bb") else ""
+        out.append(f"   {a['pos']:<5} {a['action']}{amt}")
+    for d in h.get("decisions", []):
+        mark = {True: "right", False: "WRONG", None: "not graded"}[d.get("right")]
+        out.append(f"  you ({d['street']}): {d['you']}  \u00b7  reference {d['best']}  "
+                   f"\u00b7  {mark} ({d.get('graded_by', '?')})")
+    res = h.get("result_bb")
+    if res is not None:
+        out.append(f"  result: {res:+.1f} bb")
+    return "\n".join(out)
+
+
+def load(path=None, days=None, ungraded=False):
+    """The logged decisions. Postflop decisions with no solve for the flop (graded_by
+    "bot": only the bot's own guess) aren't grades: left out unless ungraded=True."""
     p = Path(path or FILE)
     out = []
     try:
@@ -71,6 +133,8 @@ def load(path=None, days=None):
         except ValueError:
             continue
         if since and datetime.datetime.fromisoformat(r["t"]) < since:
+            continue
+        if r.get("graded_by") == "bot" and not ungraded:
             continue
         out.append(r)
     return out
@@ -218,7 +282,11 @@ def main(argv=None):
     ap.add_argument("--days", type=int, help="only the last N days")
     ap.add_argument("--min", type=int, default=3, help="decisions a spot needs to be listed")
     ap.add_argument("--out", help="write the report to this Markdown file")
+    ap.add_argument("--hands", type=int, help="print your last N hands (hand_log.jsonl)")
     a = ap.parse_args(argv)
+    if a.hands:
+        sys.stdout.write("\n\n".join(hand_text(h) for h in load_hands(last=a.hands)) + "\n")
+        return
     text = report(load(days=a.days), a.min)
     if a.out:
         Path(a.out).write_text(text, encoding="utf-8")
