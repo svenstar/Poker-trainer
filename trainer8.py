@@ -2217,6 +2217,10 @@ class Trainer:
             return not (self.drill_postflop and shown_already)
         if shown_already or self.drill_spot == "Any":
             return False
+        if self.drill_spot == "My leaks":   # your weakest spots come up the most
+            import decision_log
+            spot = ["Unopened", "Vs open", "Vs 3-bet", "Vs 4-bet"][min(raises_before(s), 3)]
+            return not decision_log.keep(spot, s.position, self.hand_depth)
         want = {"Vs open": 1, "Vs 3-bet": 2, "Vs 4-bet": 3}[self.drill_spot]
         return raises_before(s) != want
 
@@ -2849,6 +2853,29 @@ class Trainer:
         cv.configure(height=view, scrollregion=(0, 0, 700, y + 20))
         if view < y + 20:
             bar.pack(side="right", fill="y")
+
+    def open_report(self):
+        """Your graded decisions from every mode and session (and imported GG hands): the
+        weakest spots, trends and the hands you miss most (decision_log.report)."""
+        import decision_log
+        win = getattr(self, "report_win", None)
+        if win is not None:
+            try:
+                win.destroy()
+            except tk.TclError:
+                pass
+        top = tk.Toplevel(self.root)
+        top.title("My report")
+        top.configure(bg=C["bg"])
+        self.report_win = top
+        txt = tk.Text(top, width=118, height=40, bg=C["bg"], fg=C["text"], font=("Menlo", 11),
+                      relief="flat", padx=16, pady=12, wrap="none")
+        bar = tk.Scrollbar(top, command=txt.yview)
+        txt.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        txt.pack(side="left", fill="both", expand=True)
+        txt.insert("1.0", decision_log.report_text(decision_log.load()))
+        txt.configure(state="disabled")
 
     def open_icm_coach(self):
         if self.icm_spot is None:
@@ -3748,10 +3775,14 @@ class Trainer:
             y = self.tiles(x, y, x2, tiles)
         elif self.mode == "Drill":
             y = self.section(x, y, "DRILL SETUP")
-            y = self.chip_grid(x, y, x2, "Spot", ["Any", "Vs open", "Vs 3-bet", "Vs 4-bet"],
+            y = self.chip_grid(x, y, x2, "Spot", ["Any", "Vs open", "Vs 3-bet", "Vs 4-bet",
+                                                  "My leaks"],
                                self.drill_spot, lambda v: self.set_attr("drill_spot", v), 4)
             y = self.chip_grid(x, y, x2, "Stack depth (bb)", list(DRILL_DEPTHS), self.drill_depths,
                                lambda v: self.set_attr("drill_depths", v), 4)
+            self.button(x, y + 2, x2 - x, 30, "My report (every mode, all sessions)", C["card2"],
+                        self.open_report, size=10, fg=C["text"])
+            y += 40
         else:
             y = self.section(x, y, "SPOT SETUP")
             sp = self.spot
@@ -4450,6 +4481,8 @@ class Trainer:
                     node["options"].append((node["chosen"], key_label(node["chosen"]), 0.0,
                                             ACT_COLOURS.get(node["chosen"][0], RAISE_COLOURS[0])))
                 break
+        if not self.replaying:
+            self.log_decision(s, spot, you, bot, self.feedback["same"])
         self.refresh_chart()
         last = next((n for n in reversed(self.tree) if n["hero"] and n["verdict"] is not None
                      and not n["auto"]), None)
@@ -4471,6 +4504,13 @@ class Trainer:
         self.write(f"{s.position:<5} YOU  {you}" + ("" if same else f"   (bot: {bot})"))
         self.draw()
         self.replies.put(move)
+
+    def log_decision(self, s, spot, you, bot, same):
+        """Keep this graded decision (decision_log.jsonl): the report and Drill my leaks."""
+        import decision_log
+        hand = hand_type_of(s.hole) if s.hole and len(s.hole) == 2 else None
+        decision_log.record(self.mode, s.street, spot, s.position, self.hand_depth, hand,
+                            you, bot, same)
 
     def do_fold(self):
         if self.state:

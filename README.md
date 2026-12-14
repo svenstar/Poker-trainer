@@ -32,6 +32,13 @@ Nothing else to install, no account, nothing goes online.
   jam / call / fold in prize money, what a 2x open or 3-bet does, and exploits against
   players who call or jam too wide or too tight.
 - **Leaks**: your biggest blunders per session and over time.
+- **My report** (Drill > Setup): every graded decision from Play, Drill, Spots, Flop sim and
+  Final table is kept across sessions (`decision_log.jsonl`, this PC only). The report shows
+  your weakest spots (situation, position, depth) with accuracy, the trend over the last two
+  weeks, bb lost and the hands you miss most. `python decision_log.py` prints it as Markdown.
+- **Drill my leaks** (Drill > Spot > My leaks): deals the spots you get wrong most often more
+  often, and your strong spots rarely. Add your GG hands with
+  `python hand_history.py GG-hands.zip --log` and they count too.
 - **ICM** tab: ICM calculator, push/fold charts under ICM, satellites.
 - **Bounties** (ICM tab): PKO (progressive knockout, like GGPoker's Bounty Hunters) and
   plain knockout tournaments. Set each player's bounty, and the push/fold charts, call charts

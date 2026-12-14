@@ -7,6 +7,7 @@ gives a .zip of those files; pass the .zip, a folder or the .txt files.
     python hand_history.py ~/Downloads/GG-hands.zip
     python hand_history.py hands/ --max-bb 20 --out review.md
     python hand_history.py ft.txt --payouts 30,20,14,10,8,7,6,5,4   # final table: ICM too
+    python hand_history.py GG-hands.zip --log    # also into the trainer's My report
 
 For every hand you were dealt into, the review shows your position, effective stack in big
 blinds and what you did preflop. Two kinds of spots are graded against the push/fold
@@ -348,6 +349,23 @@ def report(hands, spots, payouts=None):
     return "\n".join(out) + "\n"
 
 
+def log_spots(spots, path=None):
+    """Add graded spots to the trainer's decision log (once per hand). Returns how many."""
+    import decision_log
+    seen = decision_log.logged_refs(path)
+    n = 0
+    for s in spots:
+        ref = f"gg:{s.hand.id}"
+        if s.played == "other" or ref in seen:
+            continue
+        spot = "Unopened" if s.kind == "jam" else "Vs open"
+        best = s.right if s.gain_chips > 0 else "fold"
+        decision_log.record("GG", "preflop", spot, s.pos, s.eff_bb, s.combo, s.played, best,
+                            s.loss_bb <= 0.1, s.loss_bb, source="gg", ref=ref, path=path)
+        n += 1
+    return n
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("paths", nargs="+", help=".txt hand histories, folders or PokerCraft .zip")
@@ -356,10 +374,16 @@ def main(argv=None):
     ap.add_argument("--payouts", help="prize money for the places left, comma separated "
                     "(final tables): adds ICM verdicts")
     ap.add_argument("--out", help="write the review to this Markdown file")
+    ap.add_argument("--log", action="store_true", help="also add the graded spots to "
+                    "decision_log.jsonl (the trainer's My report and Drill my leaks); hands "
+                    "already added are skipped")
     a = ap.parse_args(argv)
     hands = [h for t in read_paths(a.paths) for h in parse(t)]
     payouts = [_num(x) for x in a.payouts.split(",")] if a.payouts else None
-    text = report(hands, review(hands, a.max_bb, payouts), payouts)
+    spots = review(hands, a.max_bb, payouts)
+    text = report(hands, spots, payouts)
+    if a.log:
+        print(f"{log_spots(spots)} new spots added to the decision log", file=sys.stderr)
     if a.out:
         Path(a.out).write_text(text, encoding="utf-8")
         print(f"Review written to {a.out}")

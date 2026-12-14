@@ -11,3 +11,6 @@ solver_runs/
 
 # Your study charts (GTO Wizard, HRC via solver/hrc_saves.py): kept on this PC only
 study_ranges/
+
+# Your decisions in every mode (My report, Drill my leaks): kept on this PC only
+decision_log.jsonl
