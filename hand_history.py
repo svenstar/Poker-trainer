@@ -88,6 +88,7 @@ class Hand:
     board: list = field(default_factory=list)
     shown: dict = field(default_factory=dict)     # name -> [cards]
     collected: dict = field(default_factory=dict)
+    returned: dict = field(default_factory=dict)  # name -> uncalled bet given back
     bounties: dict = field(default_factory=dict)  # name -> $ won in bounties
     text: str = ""
 
@@ -156,6 +157,8 @@ def parse(text):
                                       _num(m["to"]), bool(m["allin"])))
         elif (m := SHOWS.match(line)):
             cur.shown[m["name"]] = m["cards"].split()
+        elif (m := UNCALLED.match(line)):
+            cur.returned[m["name"]] = cur.returned.get(m["name"], 0.0) + _num(m["amt"])
         elif (m := COLLECTED.match(line)):
             cur.collected[m["name"]] = cur.collected.get(m["name"], 0.0) + _num(m["amt"])
         elif (m := BOUNTY.match(line)):

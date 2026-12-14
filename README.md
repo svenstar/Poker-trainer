@@ -49,6 +49,11 @@ Nothing else to install, no account, nothing goes online.
   every first-in jam/fold and call/fold spot up to 25 bb graded against the push/fold
   equilibrium, biggest mistakes first. `python hand_history.py GG-hands.zip --out review.md`;
   add `--payouts 30000,20000,...` at a final table for ICM verdicts too.
+- **Opponent types** (`player_types.py`): from the same GG hands, every opponent gets a
+  profile per tournament (GG's codes stay fixed within a tournament, but not across them):
+  VPIP, PFR, limps, 3-bets and their showdowns, typed as Nit / Reg / Passive / Wild. The
+  report shows your results in pots against each type and your call/fold mistakes facing
+  each type's jams. `python player_types.py GG-hands.zip --out types.md`
 - **FGS** (ICM tab, Model: ICM / FGS): ICM that looks one hand ahead. The button moves on
   and the next hand is played push/fold at the ICM equilibrium, so a short stack about to
   post the big blind is worth less than plain ICM says (`fgs.py`). Slower: a few seconds
