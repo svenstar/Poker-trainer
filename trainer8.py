@@ -178,7 +178,9 @@ def initials(name):
 
 
 def money_k(v):
-    """$12,345 (whole dollars)."""
+    """$12,345 (whole dollars; cents under $100, for micro buy-ins)."""
+    if abs(v) < 100 and abs(v - round(v)) >= 0.005:
+        return f"${v:,.2f}"
     return f"${v:,.0f}"
 
 
@@ -2024,6 +2026,16 @@ class Trainer:
         self.icm_win = None
         self.ft_icm = True        # Final table: all-in decisions by ICM (else chip EV)
         self.ft_level_hands = FTL.LEVEL_HANDS   # Final table: hands per blind level
+        # Full MTT (mtt_sim.py): a whole tournament from a preset (mtt_presets.json)
+        self.ft_kind = "Final table"   # or "Full MTT"
+        self.mtt_presets = []
+        try:
+            import mtt_sim
+            self.mtt_presets = mtt_sim.load_presets()
+        except (OSError, ValueError, KeyError):
+            pass
+        self.mtt_preset = self.mtt_presets[0]["name"] if self.mtt_presets else None
+        self.mtt_late = False          # register late (the last level), not at level 1
         self.hand_key = self.hand_sim_key = None
         self.hand_sim = None      # Play / Final table: the Pio solve this flop follows
         self.stats["Final table"] = {"hands": 0, "total": 0.0, "agree": [0, 0]}
@@ -2306,8 +2318,13 @@ class Trainer:
     def ft_new(self, restart=True):
         if self.ft is not None:
             FTL.save_session(self.ft, self.ft.leaks)
-        self.ft = FTL.FinalTable(self.ft_table, self.ft_pays(), BB)
-        self.ft.level_hands = self.ft_level_hands
+        if self.ft_kind == "Full MTT" and self.mtt_preset:
+            import mtt_sim
+            preset = mtt_sim.find_preset(self.mtt_preset, self.mtt_presets)
+            self.ft = mtt_sim.Tournament(preset, BB, late_reg=self.mtt_late)
+        else:
+            self.ft = FTL.FinalTable(self.ft_table, self.ft_pays(), BB)
+            self.ft.level_hands = self.ft_level_hands
         self.icm_spot = self.icm_last = None
         self.stats["Final table"] = {"hands": 0, "total": 0.0, "agree": [0, 0]}
         if restart:
@@ -2339,7 +2356,7 @@ class Trainer:
 
     def set_ft_level_hands(self, v):
         self.ft_level_hands = 0 if v == "Never" else int(v.split()[0])
-        if self.ft is not None:
+        if self.ft is not None and not self.is_mtt():
             self.ft.level_hands = self.ft_level_hands
         self.draw()
 
@@ -2347,7 +2364,24 @@ class Trainer:
         """From the ICM tab's push/fold drill: this table and prize pool, full hands."""
         self.ft_table = (table_no - 1) % FTL.I.N_TABLES + 1
         self.ft_pool = pay_mode
+        self.ft_kind = "Final table"
         self.set_mode("Final table")
+        self.ft_new()
+
+    def is_mtt(self):
+        return getattr(self.ft, "is_mtt", False)
+
+    def set_ft_kind(self, v):
+        if v != self.ft_kind:
+            self.ft_kind = v
+            self.ft_new()
+
+    def set_mtt_preset(self, v):
+        self.mtt_preset = v
+        self.ft_new()
+
+    def set_mtt_late(self, v):
+        self.mtt_late = v.startswith("Late")
         self.ft_new()
 
     def set_ft_icm(self, v):
@@ -2808,7 +2842,8 @@ class Trainer:
             y = (b[3] if b else y + 16) + 6
 
         ft, log = self.ft, self.ft.leaks
-        cv.create_text(20, y, text=f"Leak tracker  \u00b7  final table #{ft.table_no}",
+        cv.create_text(20, y, text=f"Leak tracker  \u00b7  " + (
+            ft.table_no if getattr(ft, "is_mtt", False) else f"final table #{ft.table_no}"),
                        fill=C["text"], anchor="w", font=FH(15))
         y += 28
         spots = sum(log.spots.values())
@@ -3203,6 +3238,11 @@ class Trainer:
             x += w + 6
 
     def spot_title(self):
+        if self.mode == "Final table" and self.is_mtt():
+            ft = self.ft
+            return (f"{ft.preset.get('short', ft.table_no)} \u00b7 level {ft.level}: {ft.blinds()} "
+                    f"(up in {ft.left_in_level()}) \u00b7 {ft.left():,} left \u00b7 "
+                    f"{ft.paid:,} paid")
         if self.mode == "Final table" and self.ft is not None:
             ft = self.ft
             left = ft.left_in_level()
@@ -3310,7 +3350,7 @@ class Trainer:
         """'2.5 bb', or at a final table the chips as on TV: '400,000  ·  2.5 bb'."""
         pot = self.pot or getattr(self, "pot_final", 0)
         if self.mode == "Final table" and self.ft is not None:
-            big = I_WSOP_BB(self.ft.level)
+            big = self.ft.big_blind() if self.is_mtt() else I_WSOP_BB(self.ft.level)
             return f"{pot / BB * big:,.0f}  \u00b7  {bb(pot)} bb"
         return f"{bb(pot)} bb"
 
@@ -3636,6 +3676,9 @@ class Trainer:
             self.button(TABLE_W / 2, y, 260, h, "NEXT HAND", C["accent"], self.skip_rest,
                         sub="Space", size=13)
             return
+        if self.mode == "Final table" and self.is_mtt() and self.ft.over:
+            self.draw_mtt_over()
+            return
         if self.mode == "Final table" and (self.ft is None or self.ft.over):
             self.draw_ft_over()   # the session is over: a banner here, the last hand stays up
             return
@@ -3808,8 +3851,113 @@ class Trainer:
                 y += 20
         self.draw_agreement(x, y, x2, st)
 
+    def draw_mtt_setup(self, x, y, x2):
+        """Full MTT: pick a GG preset, start at level 1 or late, then the tournament's state."""
+        cv = self.cv
+        y = self.section(x, y, "FULL MTT  \u00b7  a whole GG tournament, no clock")
+        short = {p.get("short", p["name"]): p["name"] for p in self.mtt_presets}
+        cur = next((k for k, v in short.items() if v == self.mtt_preset), None)
+        y = self.chip_grid(x, y, x2, "Tournament (presets: mtt_presets.json)", list(short), cur,
+                           lambda v: self.set_mtt_preset(short[v]), 2)
+        import mtt_sim
+        preset = mtt_sim.find_preset(self.mtt_preset, self.mtt_presets)
+        late = f"Late reg (level {preset.get('late_reg_level', 1)})"
+        y = self.chip_grid(x, y, x2, "Register", ["Level 1", late],
+                           late if self.mtt_late else "Level 1", self.set_mtt_late, 2)
+        y = self.chip_grid(x, y, x2, "All-in decisions (jam, re-jam, call an all-in)",
+                           ["ICM", "Chip EV (your sims)"],
+                           "ICM" if self.ft_icm else "Chip EV (your sims)", self.set_ft_icm, 2)
+        third = (x2 - x - 16) / 3
+        self.button(x, y, third, 34, "New", C["accent"], self.ft_new, size=10)
+        self.button(x + third + 8, y, third, 34, "End it", C["card2"], self.ft_end,
+                    size=10, enabled=self.ft is not None and not self.ft.over, fg=C["text"])
+        self.button(x + 2 * (third + 8), y, third, 34, "Leaks", C["gold"], self.open_leaks,
+                    size=10, fg="#14171c")
+        y += 46
+        ft = self.ft
+        if ft is None or not self.is_mtt():
+            return
+        eq = ft.equities()
+        r_ = ft.icm
+        y = self.tiles(x, y, x2, [("Level", f"{ft.level}", C["text"]),
+                                  ("Blinds", f"{ft.real_bb() // 2:,}/{ft.real_bb():,}",
+                                   C["text"]),
+                                  ("Left", f"{ft.left():,}", C["text"])])
+
+        def line(t, col=None, font=None):
+            nonlocal y
+            item = cv.create_text(x, y, text=t, fill=col or C["text"], anchor="nw",
+                                  font=font or F(9), width=x2 - x)
+            b = cv.bbox(item)
+            y = (b[3] if b else y + 14) + 4
+
+        me = ft.real[0] / ft.real_bb() if ft.real[0] > 0 else 0.0
+        line(f"Hand {ft.hands}  \u00b7  blinds up in {ft.left_in_level()}  \u00b7  "
+             f"{ft.level_hands} hands a level", C["dim"])
+        line(f"Your stack {me:.1f} bb  \u00b7  average {ft.avg_bb():.1f} bb", C["gold"], FH(10))
+        bounty = (f"  \u00b7  bounties {money_k(ft.won_bounties)} ({ft.knockouts} KO)"
+                  if ft.bounty_mode != "none" else "")
+        line(f"Prize equity {money_k(eq.get(0, 0.0))}{bounty}", C["gold"])
+        mon = ("in the money" if ft.in_money() else
+               f"{ft.left() - ft.paid:,} to the money")
+        line(f"{ft.paid:,} paid ({mon})  \u00b7  min cash {money_k(ft.payouts[-1])}  \u00b7  "
+             f"1st {money_k(ft.payouts[0])}")
+        line(f"ICM {r_['right']} / {r_['spots']} right  \u00b7  mistakes {money_k(r_['lost'])}",
+             C["bad"] if r_["lost"] else C["dim"])
+        src = preset.get("source", {})
+        guess = sorted(k.replace("_", " ") for k, v in src.items() if str(v).startswith("guess"))
+        if guess:
+            line("Guessed (check the GG lobby, edit mtt_presets.json): " + ", ".join(guess),
+                 C["faint"], F(8))
+            y += 2
+        for k in sorted(ft.alive(), key=lambda k: -ft.real[k]):
+            if y > H - 30:
+                break
+            text = f"{ft.name(k)}  \u00b7  {ft.real[k] / ft.real_bb():.1f} bb"
+            col = C["gold"] if k == 0 else C["text"]
+            cv.create_text(x + 4, y + 8, text=text, fill=col, anchor="w", font=F(9))
+            cv.create_text(x2 - 4, y + 8, text=money_k(eq.get(k, 0.0)), fill=col, anchor="e",
+                           font=F(9))
+            y += 18
+
+    def draw_mtt_over(self):
+        """Full MTT: how the tournament ended, in the action bar."""
+        cv = self.cv
+        x0, y0, x1, y1 = 16, H - BOTTOM + 8, TABLE_W - 16, H - 10
+        self.rrect(x0, y0, x1, y1, 16, fill=C["panel"], outline=C["gold"], width=2)
+        ft = self.ft
+        kind, place, prize = ft.over
+        extra = f" + {money_k(ft.won_bounties)} bounties" if ft.won_bounties else ""
+        if kind == "win":
+            title, col = f"You won {ft.table_no}!  {money_k(prize)}{extra}", C["good"]
+        elif kind == "bust":
+            paid = "in the money" if prize > 0 else f"{place - ft.paid:,} from the money"
+            title = (f"You finished {ordinal(place)} of {ft.entries:,} ({paid}):  "
+                     f"{money_k(prize)}{extra}")
+            col = C["gold"] if prize > 0 else C["text"]
+        else:
+            title, col = (f"Tournament ended: your stack was worth {money_k(prize)}{extra}",
+                          C["text"])
+        r_ = ft.icm
+        sub = (f"{ft.hands} hands, level {ft.level}  \u00b7  ICM all-in decisions "
+               f"{r_['right']} / {r_['spots']}  \u00b7  mistakes cost {money_k(r_['lost'])}"
+               f"  \u00b7  Leaks and My report have the details")
+        cv.create_text(x0 + 22, y0 + 34, text=title, fill=col, font=FH(14), anchor="w",
+                       width=x1 - x0 - 330)
+        cv.create_text(x0 + 22, y0 + 70, text=sub, fill=C["dim"], font=F(9), anchor="w",
+                       width=x1 - x0 - 330)
+        bx, by = x1 - 300, y0 + (y1 - y0 - 50) / 2
+        self.button(bx, by, 140, 50, "Play it again", C["accent"], self.ft_new, size=11)
+        self.button(bx + 150, by, 140, 50, "Leaks", C["gold"], self.open_leaks, size=11,
+                    fg="#14171c")
+
     def draw_ft_setup(self, x, y, x2):
         cv = self.cv
+        if self.mtt_presets:
+            y = self.chip_grid(x, y, x2, "Session", ["Final table", "Full MTT"], self.ft_kind,
+                               self.set_ft_kind, 2)
+        if self.ft_kind == "Full MTT" and self.mtt_presets:
+            return self.draw_mtt_setup(x, y, x2)
         y = self.section(x, y, "FINAL TABLE  \u00b7  8 left, 9th already paid")
         cv.create_text(x, y + 14, text="Table", fill=C["dim"], anchor="w", font=F(9))
         self.button(x + 46, y, 30, 28, "\u25c0", C["card2"], lambda: self.ft_pick(self.ft_table - 1),
@@ -4422,8 +4570,11 @@ class Trainer:
                 busts.append(f"{who} out in {ordinal(place)}: {money_k(prize)}")
                 if x in seats and len(seats) == len(self.seats):
                     self.seats[seats.index(x)]["action"] = f"Out {ordinal(place)}"
-            if busts:
-                self.toast = "  \u00b7  ".join(busts)
+            note = getattr(self.ft, "note", "") if self.is_mtt() else ""
+            if busts or note:
+                self.toast = "  \u00b7  ".join(([note] if note else []) + busts[:3] +
+                                                 ([f"+{len(busts) - 3} more"] if len(busts) > 3
+                                                  else []))
             elif k == "ft_quiet":
                 won = max(range(len(ev[3])), key=lambda i: ev[3][i])
                 self.toast = ("You win the blinds" if won == 0 else
@@ -4509,7 +4660,8 @@ class Trainer:
         """Keep this graded decision (decision_log.jsonl): the report and Drill my leaks."""
         import decision_log
         hand = hand_type_of(s.hole) if s.hole and len(s.hole) == 2 else None
-        decision_log.record(self.mode, s.street, spot, s.position, self.hand_depth, hand,
+        mode = "Full MTT" if self.mode == "Final table" and self.is_mtt() else self.mode
+        decision_log.record(mode, s.street, spot, s.position, self.hand_depth, hand,
                             you, bot, same)
 
     def do_fold(self):
