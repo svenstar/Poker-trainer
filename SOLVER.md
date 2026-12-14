@@ -45,6 +45,38 @@ saved to `postflop/<depth>bb_<spot>/<flop>.json`, so the Flop sim drill, the bot
 your hints use it from then on. **Or open a solved flop** browses every flop solved for
 that spot, including the trainer's library.
 
+## Turn and river in the Flop sim drill
+
+With the solver installed, a Flop sim hand that reaches the turn is solved right then
+(`turn_solve.py`): both ranges are narrowed by the flop line played (each hand's weight x
+how often the flop solve takes those actions with it), and TexasSolver solves the turn
+from that pot and those stacks with the library's turn and river sizes, to 0.5% of the
+pot. The opponent plays it and your turn decisions are graded like the flop ones. The
+river gets a second small solve, narrowed again by the turn line. On an Apple M-series Mac
+a 40 bb turn solve takes about 0.1-1 s and a river one about 0.1 s ("Solving the turn..."
+shows while one runs). Solves are kept in `solver_runs/turns/`. If the solver is missing,
+fails or takes longer than 2 minutes, the bots play the rest of the hand.
+
+Narrowed ranges are exact combos (`AhKd:0.35`). A stock TexasSolver only reads hand
+classes (`AKo:0.35`); with one, the trainer falls back to each class's average weight,
+which is less exact (suits and blockers from the flop line are averaged away). The patch
+in `solver/texassolver_build/trainer-patches.patch` adds exact combos (and fixes a thread
+race that can crash a solve now and then).
+
+### Building the console solver on macOS
+
+The original GitHub repository (bupticybee/TexasSolver) is offline. A copy with its full
+history is at https://github.com/ethanwlx/TexasSolver; its commit `d926d24` is the last one
+by the original author (GitHub-verified). `solver/texassolver_build/build.sh` compiles
+just the console solver there, without Qt (`qtshim/` stands in for the few Qt text and
+file helpers it uses), with Apple clang and Homebrew's `libomp`:
+
+    git clone https://github.com/ethanwlx/TexasSolver.git && cd TexasSolver
+    git checkout d926d24 && git apply /path/to/solver/texassolver_build/trainer-patches.patch
+    brew install libomp
+    /path/to/solver/texassolver_build/build.sh "$PWD" /path/to/solver_bin
+    cp -R resources/compairer /path/to/solver_bin/resources/ && cp LICENSE /path/to/solver_bin/LICENSE-TexasSolver.txt
+
 ## Speed and memory
 
 The solver uses every core of your PC at low priority, so the trainer stays smooth. A

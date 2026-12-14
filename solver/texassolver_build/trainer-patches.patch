@@ -1,0 +1,41 @@
+diff --git a/src/ranges/RiverRangeManager.cpp b/src/ranges/RiverRangeManager.cpp
+index 48a104f..3759590 100644
+--- a/src/ranges/RiverRangeManager.cpp
++++ b/src/ranges/RiverRangeManager.cpp
+@@ -73,9 +73,11 @@ RiverRangeManager::getRiverCombos(int player, const vector<PrivateCards> &preflo
+         return lhs.rank > rhs.rank;
+     });
+ 
++    // Keep the first thread's entry (another thread may already be reading it) and look it
++    // up under the lock: unordered_map elements stay put, so the reference stays valid.
+     this->maplock->lock();
+-    (*riverRanges)[key] =  std::move(riverCombos);
++    const vector<RiverCombs> &retval = riverRanges->emplace(key, std::move(riverCombos)).first->second;
+     this->maplock->unlock();
+ 
+-    return (*riverRanges)[key];
++    return retval;
+ }
+diff --git a/src/tools/PrivateRangeConverter.cpp b/src/tools/PrivateRangeConverter.cpp
+index 0562d5a..fabceab 100644
+--- a/src/tools/PrivateRangeConverter.cpp
++++ b/src/tools/PrivateRangeConverter.cpp
+@@ -91,6 +91,18 @@ vector<PrivateCards> PrivateRangeConverter::rangeStr2Cards(string range_str, vec
+                 }
+             }
+ 
++        }else if(range_len == 4){
++            // One exact combo, e.g. "AhKd:0.35" (ranges narrowed by an earlier street's play).
++            int card1 = Card::strCard2int(one_range.substr(0,2));
++            int card2 = Card::strCard2int(one_range.substr(2,2));
++            if(card1 == card2) throw runtime_error(tfm::format("%s is not a valid combo",one_range));
++            if(!Card::boardsHasIntercept(
++                    Card::boardInts2long(vector<int>{card1,card2}),
++                    Card::boardInts2long(initial_boards)
++            )){
++                this_card = PrivateCards(card1, card2, weight);
++                private_cards.push_back(this_card);
++            }
+         }else throw runtime_error(tfm::format(" range str %s len not valid ",one_range));
+     }
+ 
