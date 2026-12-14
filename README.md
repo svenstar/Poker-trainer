@@ -37,6 +37,11 @@ Nothing else to install, no account, nothing goes online.
   plain knockout tournaments. Set each player's bounty, and the push/fold charts, call charts
   and risk premiums switch to ICM + bounty equity: the cash you win now for busting a stack
   you cover, plus your chip share of the bounties still in play (`bounty.py`).
+- **Your own hands** (`hand_history.py`): import your GGPoker hand histories (PokerCraft's
+  .zip download, a folder or .txt files) and get a review: VPIP / PFR, bounties won, and
+  every first-in jam/fold and call/fold spot up to 25 bb graded against the push/fold
+  equilibrium, biggest mistakes first. `python hand_history.py GG-hands.zip --out review.md`;
+  add `--payouts 30000,20000,...` at a final table for ICM verdicts too.
 
 The ranges are the author's own MonkerSolver sims (in `my_ranges/`). Player avatars:
 "Open Peeps" by Pablo Stanley (CC0), made with DiceBear.

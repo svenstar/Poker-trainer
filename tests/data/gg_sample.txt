@@ -1,0 +1,111 @@
+Poker Hand #TM1000000001: Tournament #555, Bounty Hunters Sample $10 Hold'em No Limit - Level12(500/1,000(125)) - 2026/12/01 20:00:00
+Table '7' 6-max Seat #4 is the button
+Seat 1: aa11 (30,000 in chips)
+Seat 2: bb22 (25,000 in chips)
+Seat 3: Hero (8,000 in chips)
+Seat 4: cc33 (40,000 in chips)
+Seat 5: dd44 (22,000 in chips)
+Seat 6: ee55 (18,000 in chips)
+aa11: posts the ante 125
+bb22: posts the ante 125
+Hero: posts the ante 125
+cc33: posts the ante 125
+dd44: posts the ante 125
+ee55: posts the ante 125
+dd44: posts small blind 500
+ee55: posts big blind 1,000
+*** HOLE CARDS ***
+Dealt to aa11 
+Dealt to bb22 
+Dealt to Hero [Ah 9c]
+Dealt to cc33 
+Dealt to dd44 
+Dealt to ee55 
+aa11: folds
+bb22: folds
+Hero: folds
+cc33: folds
+dd44: folds
+Uncalled bet (500) returned to ee55
+*** SHOWDOWN ***
+ee55 collected 1,750 from pot
+*** SUMMARY ***
+Total pot 1,750 | Rake 0 | Jackpot 0 | Bingo 0 | Fortune 0 | Tax 0
+Seat 6: ee55 (big blind) collected (1,750)
+
+Poker Hand #TM1000000002: Tournament #555, Bounty Hunters Sample $10 Hold'em No Limit - Level12(500/1,000(125)) - 2026/12/01 20:01:00
+Table '7' 6-max Seat #5 is the button
+Seat 1: aa11 (30,000 in chips)
+Seat 2: bb22 (25,000 in chips)
+Seat 3: Hero (7,875 in chips)
+Seat 4: cc33 (40,000 in chips)
+Seat 5: dd44 (21,375 in chips)
+Seat 6: ee55 (18,875 in chips)
+aa11: posts the ante 125
+bb22: posts the ante 125
+Hero: posts the ante 125
+cc33: posts the ante 125
+dd44: posts the ante 125
+ee55: posts the ante 125
+ee55: posts small blind 500
+aa11: posts big blind 1,000
+*** HOLE CARDS ***
+Dealt to aa11 
+Dealt to bb22 
+Dealt to Hero [7d 2c]
+Dealt to cc33 
+Dealt to dd44 
+Dealt to ee55 
+bb22: folds
+Hero: raises 6,750 to 7,750 and is all-in
+cc33: calls 7,750
+dd44: folds
+ee55: folds
+aa11: folds
+Hero: shows [7d 2c] (high card Ace)
+cc33: shows [Ks Qs] (a pair of Kings)
+*** FLOP *** [Kd 5h 3c]
+*** TURN *** [Kd 5h 3c] [9s]
+*** RIVER *** [Kd 5h 3c 9s] [Ac]
+*** SHOWDOWN ***
+cc33 collected 17,750 from pot
+cc33 wins $5 for eliminating Hero and their bounty increases by $5
+*** SUMMARY ***
+Total pot 17,750 | Rake 0 | Jackpot 0 | Bingo 0 | Fortune 0 | Tax 0
+Board [Kd 5h 3c 9s Ac]
+Seat 3: Hero showed [7d 2c] and lost with high card Ace
+Seat 4: cc33 showed [Ks Qs] and won (17,750) with a pair of Kings
+
+Poker Hand #TM1000000003: Tournament #555, Bounty Hunters Sample $10 Hold'em No Limit - Level12(500/1,000(125)) - 2026/12/01 20:02:00
+Table '7' 6-max Seat #2 is the button
+Seat 1: aa11 (12,000 in chips)
+Seat 2: bb22 (25,000 in chips)
+Seat 3: Hero (20,000 in chips)
+Seat 4: cc33 (40,000 in chips)
+aa11: posts the ante 125
+bb22: posts the ante 125
+Hero: posts the ante 125
+cc33: posts the ante 125
+Hero: posts small blind 500
+cc33: posts big blind 1,000
+*** HOLE CARDS ***
+Dealt to aa11 
+Dealt to bb22 
+Dealt to Hero [Qs Qd]
+Dealt to cc33 
+aa11: raises 10,875 to 11,875 and is all-in
+bb22: folds
+Hero: calls 11,375
+cc33: folds
+Hero: shows [Qs Qd] (a pair of Queens)
+aa11: shows [Ah Kc] (high card Ace)
+*** FLOP *** [2c 7d Jh]
+*** TURN *** [2c 7d Jh] [4s]
+*** RIVER *** [2c 7d Jh 4s] [9c]
+*** SHOWDOWN ***
+Hero collected 25,250 from pot
+Hero wins $7.50 for eliminating aa11 and their bounty increases by $7.50
+*** SUMMARY ***
+Total pot 25,250 | Rake 0 | Jackpot 0 | Bingo 0 | Fortune 0 | Tax 0
+Board [2c 7d Jh 4s 9c]
+Seat 3: Hero (small blind) showed [Qs Qd] and won (25,250) with a pair of Queens
