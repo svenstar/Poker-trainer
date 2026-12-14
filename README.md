@@ -42,6 +42,10 @@ Nothing else to install, no account, nothing goes online.
   every first-in jam/fold and call/fold spot up to 25 bb graded against the push/fold
   equilibrium, biggest mistakes first. `python hand_history.py GG-hands.zip --out review.md`;
   add `--payouts 30000,20000,...` at a final table for ICM verdicts too.
+- **FGS** (ICM tab, Model: ICM / FGS): ICM that looks one hand ahead. The button moves on
+  and the next hand is played push/fold at the ICM equilibrium, so a short stack about to
+  post the big blind is worth less than plain ICM says (`fgs.py`). Slower: a few seconds
+  per change at nine players.
 
 The ranges are the author's own MonkerSolver sims (in `my_ranges/`). Player avatars:
 "Open Peeps" by Pablo Stanley (CC0), made with DiceBear.
