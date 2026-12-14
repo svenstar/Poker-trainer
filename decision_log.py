@@ -19,7 +19,7 @@ from collections import defaultdict
 from pathlib import Path
 
 FILE = Path(__file__).resolve().parent / "decision_log.jsonl"
-BANDS = ((25, "10-25 bb"), (50, "25-50 bb"), (1e9, "50+ bb"))
+BANDS = ((10, "under 10 bb"), (25, "10-25 bb"), (50, "25-50 bb"), (1e9, "50+ bb"))
 MIN_ACCEPT = 0.15     # Drill my leaks: even your best spots still come up sometimes
 RECENT_DAYS = 14      # the trend compares the last two weeks with before
 

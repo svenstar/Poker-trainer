@@ -68,3 +68,8 @@ def test_report_text_aligns_columns(tmp_path):
     text = D.report_text(D.load(p))
     assert "|" not in text and "WEAKEST SPOTS" in text
     assert any(line.startswith("Vs open · BB · 10-25 bb") for line in text.splitlines())
+
+
+def test_depth_bands():
+    assert [D.band(d) for d in (2.5, 10, 15, 30, 80, None)] == [
+        "under 10 bb", "under 10 bb", "10-25 bb", "25-50 bb", "50+ bb", "?"]
