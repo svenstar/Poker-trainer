@@ -33,6 +33,10 @@ Nothing else to install, no account, nothing goes online.
   players who call or jam too wide or too tight.
 - **Leaks**: your biggest blunders per session and over time.
 - **ICM** tab: ICM calculator, push/fold charts under ICM, satellites.
+- **Bounties** (ICM tab): PKO (progressive knockout, like GGPoker's Bounty Hunters) and
+  plain knockout tournaments. Set each player's bounty, and the push/fold charts, call charts
+  and risk premiums switch to ICM + bounty equity: the cash you win now for busting a stack
+  you cover, plus your chip share of the bounties still in play (`bounty.py`).
 
 The ranges are the author's own MonkerSolver sims (in `my_ranges/`). Player avatars:
 "Open Peeps" by Pablo Stanley (CC0), made with DiceBear.

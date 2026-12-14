@@ -1,6 +1,6 @@
 """ICM study for the practice table (trainer only; the contest itself is chip EV).
 
-Two tabs:
+Two tabs (plus bounties in the ICM tab: PKO / knockout, see bounty.py):
   ICM              stacks and payouts -> each player's prize equity; push/fold charts for any
                    seat under ICM next to chip EV.
   Mega Satellites  many players, N equal seats. Traditional: the last N players standing win
@@ -1782,6 +1782,11 @@ class ICMWindow:
         self.custom = pool_payouts(POOLS[self.pay_mode])
         self.stacks = list(FT_STACKS)
         self.hero = len(self.stacks) - 3  # the button
+        # Bounty tournaments (ICM tab): "Off", "PKO" (half the bounty in cash, half on the
+        # winner's head) or "Knockout" (all of it in cash). Bounties in starting bounties.
+        self.bounty_mode = "Off"
+        self.bounty0 = 20_000.0
+        self.bounties = [1.0] * len(self.stacks)
         self.scenario, self.jammer = "jam", 0
         # Mega satellite settings.
         self.sat_type = "Traditional"
@@ -1892,8 +1897,10 @@ class ICMWindow:
         n = min(9, max(2, len(self.stacks) + d))
         while len(self.stacks) < n:
             self.stacks.insert(0, 20.0)   # a new seat at the front (UTG side)
+            self.bounties.insert(0, 1.0)
         while len(self.stacks) > n:
             self.stacks.pop(0)
+            self.bounties.pop(0)
         self.hero = min(self.hero, n - 2)
         self.scenario, self.jammer = "jam", 0
         self.solve()
@@ -1924,6 +1931,20 @@ class ICMWindow:
         st = self.cur_stacks()
         st[i] = max(1.0, st[i] + d)
         self.solve()
+
+    def bump_bounty(self, i, d):
+        self.bounties[i] = max(0.5, self.bounties[i] + d)
+        self.solve()
+
+    def set_bounty_mode(self, m):
+        self.bounty_mode = m
+        self.solve()
+
+    def bounty_dollars(self):
+        return [b * self.bounty0 for b in self.bounties]
+
+    def bounty_on(self):
+        return self.tab == "ICM" and self.bounty_mode != "Off"
 
     def bump_sat(self, key, d):
         s = self.sat
@@ -1981,6 +2002,10 @@ class ICMWindow:
     def value_fn(self):
         if self.tab != "ICM" and self.sat_type == "Landmark":
             return landmark_value(self.target())
+        if self.bounty_on():
+            from bounty import pko_value
+            mode = "progressive" if self.bounty_mode == "PKO" else "knockout"
+            return pko_value(self.pays(), self.bounty_dollars(), self.stacks, mode)
         if self.tab == "ICM":
             return icm_value(self.pays())  # dollars
         s = self.sat
@@ -2114,7 +2139,9 @@ class ICMWindow:
         total = sum(st)
         cv.create_text(20, y0, text="Seat (click: you)", fill=C["faint"], anchor="w", font=F(8))
         cv.create_text(150, y0, text="Stack (bb)", fill=C["faint"], anchor="center", font=F(8))
-        cv.create_text(262, y0, text="Chips", fill=C["faint"], anchor="e", font=F(8))
+        bty = self.bounty_on()
+        cv.create_text(262, y0, text="Bounty" if bty else "Chips",
+                       fill=C["faint"], anchor="center" if bty else "e", font=F(8))
         cv.create_text(370, y0, text=eq_label, fill=C["faint"], anchor="e", font=F(8))
         for i in range(n):
             y = y0 + 16 + i * 33
@@ -2126,8 +2153,16 @@ class ICMWindow:
             T.app_button(self, 92, y, 26, 26, "−", C["card"], lambda v=i: self.bump(v, -1))
             cv.create_text(150, y + 13, text=f"{st[i]:g}", fill=C["text"], font=FH(11))
             T.app_button(self, 182, y, 26, 26, "+", C["card"], lambda v=i: self.bump(v, 1))
-            cv.create_text(262, y + 13, text=f"{100 * st[i] / total:.1f}%", fill=C["dim"],
-                           anchor="e", font=F(10))
+            if bty:
+                T.app_button(self, 212, y, 22, 26, "\u2212", C["card"],
+                             lambda v=i: self.bump_bounty(v, -0.5))
+                cv.create_text(259, y + 13, text=money_short(self.bounty_dollars()[i])[1:],
+                               fill=C["gold"], font=F(9))
+                T.app_button(self, 284, y, 22, 26, "+", C["card"],
+                             lambda v=i: self.bump_bounty(v, 0.5))
+            else:
+                cv.create_text(262, y + 13, text=f"{100 * st[i] / total:.1f}%", fill=C["dim"],
+                               anchor="e", font=F(10))
             cv.create_text(370, y + 13, text=fmt(eq[i]), fill=C["text"], anchor="e",
                            font=FH(10))
         y = y0 + 16 + n * 33 + 4
@@ -2145,8 +2180,13 @@ class ICMWindow:
         T.app_button(self, x + 86, 52, 26, 26, "\u2212", C["card"], lambda: self.players_left(-1))
         cv.create_text(x + 128, 65, text=f"{len(self.stacks)}", fill=C["text"], font=FH(11))
         T.app_button(self, x + 144, 52, 26, 26, "+", C["card"], lambda: self.players_left(1))
-        eq = icm(self.stacks, self.pays())
-        y = self.stack_rows(96, eq, "ICM equity", money)
+        if self.bounty_on():
+            from bounty import pko_equity
+            eq = pko_equity(self.stacks, self.pays(), self.bounty_dollars())
+            y = self.stack_rows(96, eq, "ICM + bounty", money)
+        else:
+            eq = icm(self.stacks, self.pays())
+            y = self.stack_rows(96, eq, "ICM equity", money)
         pays = self.pays(9)
         n = len(self.stacks)
         y = self.draw_payouts(20, y, n)
@@ -2155,6 +2195,39 @@ class ICMWindow:
                 f"  \u00b7  " if paid else f"{n} left  \u00b7  ")
         cv.create_text(20, y, text=note + f"blinds 0.5/1 + {ANTE:g} bb big blind ante",
                        fill=C["faint"], anchor="w", font=F(8))
+        self.draw_bounty_setup(20, y + 16)
+
+    def draw_bounty_setup(self, x, y):
+        """Bounties: off, PKO (progressive, e.g. GGPoker Bounty Hunters) or plain knockout."""
+        T, cv = self.T, self.cv
+        C, F, FH = T.C, T.F, T.FH
+        cv.create_text(x, y + 13, text="Bounties", fill=C["dim"], anchor="w", font=F(9))
+        bx = x + 62
+        for m in ("Off", "PKO", "Knockout"):
+            w = T.text_w(m, FH(9)) + 22
+            on = m == self.bounty_mode
+            T.app_button(self, bx, y, w, 26, m, C["accent"] if on else C["card2"],
+                         lambda v=m: self.set_bounty_mode(v), fg="white" if on else C["dim"])
+            bx += w + 6
+        if self.bounty_mode == "Off":
+            return
+        bx, y = x, y + 32
+        cv.create_text(bx, y + 13, text="Starting bounty", fill=C["dim"], anchor="w",
+                       font=F(9))
+        T.app_button(self, bx + 100, y, 22, 26, "\u2212", C["card"],
+                     lambda: self.bump_bounty0(0.5))
+        cv.create_text(bx + 160, y + 13, text=money_short(self.bounty0)[1:], fill=C["gold"],
+                       font=FH(10))
+        T.app_button(self, bx + 196, y, 22, 26, "+", C["card"], lambda: self.bump_bounty0(2))
+        cv.create_text(x, y + 42, text=("PKO: half the bounty is paid in cash, half goes on "
+                       "the winner's head. " if self.bounty_mode == "PKO" else
+                       "Knockout: the whole bounty is paid in cash. ") +
+                       "You only win a bounty from a stack you cover; bounties still in play are "
+                       "shared by chip share.", fill=C["faint"], anchor="w", font=F(8))
+
+    def bump_bounty0(self, k):
+        self.bounty0 = min(1_000_000.0, max(500.0, self.bounty0 * k))
+        self.solve()
 
     def draw_pay_buttons(self, x, y):
         T = self.T
@@ -2283,6 +2356,8 @@ class ICMWindow:
         full = (lambda v: money(v, sign=True)) if self.tab == "ICM" else (
             lambda v: f"{v:+.2f}% of a seat")
         model = "ICM" if self.tab == "ICM" else self.sat_type.lower() + " satellite"
+        if self.bounty_on():
+            model = f"ICM + {self.bounty_mode} bounties"
         cv.create_text(x0, 96, text=title, fill=C["text"], anchor="w", font=FH(11))
         cv.create_text(x0, 118, text=f"{model}: {go.lower()} {100 * self.res['share']:.1f}% "
                        f"of hands   ·   chip EV: {100 * self.chip['share']:.1f}%",
