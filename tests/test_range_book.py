@@ -48,3 +48,10 @@ def test_page_from_the_shipped_ranges(tmp_path):
     assert n > 300 and "Preflop range book" in text and "__DATA__" not in text
     idx = R.index(table, R.MAIN)
     assert 40.0 in idx and "CO" in idx[40.0]["First in"]
+
+
+def test_page_has_the_quiz(tmp_path):
+    table = {"CO": {40.0: {"raise_29pct": {"AA": 1.0, "A5s": 0.5}}}}
+    R.write_page(table, tmp_path / "book.html")
+    text = (tmp_path / "book.html").read_text()
+    assert "const HI = 0.7, LO = 0.3;" in text and 'id="quiz"' in text

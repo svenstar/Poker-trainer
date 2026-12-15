@@ -12,6 +12,15 @@ where both have a spot), the same ones the trainer's bots play. In the trainer: 
 Situations: first in (RFI), facing an open, facing a 3-bet after your open, facing a
 first-in all-in, facing a 3-bet all-in after your open, facing limps; "other lines" are
 the rest (squeezes, calls behind, 4-bets...).
+
+The page has three tabs. Charts: the ranges. Quiz: pick depths, situations and positions
+(none picked = all), get dealt a hand in one of those spots and tap your action. It's
+graded on the chart at once with the 70/30 rule (an action at 70% or more is the only right
+one, one under 30% is wrong, in between either is fine) and shows the chart with your hand
+marked. "Border hands" deals mostly hands near the edge of the range, so trash folds come
+up rarely; "Weak spots first" deals the spots you miss most more often. Stats: accuracy by
+situation, position, depth and spot, with the hands you miss. It's all kept in the
+browser (localStorage). Open the page as range_book.html#quiz to start in the quiz.
 """
 
 import argparse
@@ -199,18 +208,23 @@ def page_data(table, situations=None):
 
 PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Preflop range book</title>
 <style>
-:root{--bg:#0f1115;--card:#181c23;--text:#e8eaf0;--dim:#8b93a3;--accent:#8b7cf6}
+:root{--bg:#0f1115;--card:#181c23;--text:#e8eaf0;--dim:#8b93a3;--accent:#8b7cf6;
+--good:#2ea873;--ok:#e3b23c;--bad:#d9534f}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);
-font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
+font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;
+-webkit-tap-highlight-color:transparent}
 header{position:sticky;top:0;z-index:2;background:var(--bg);padding:10px 12px 6px;
 border-bottom:1px solid #232834}
-h1{font-size:17px;margin:0 0 6px}.row{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
-.lbl{color:var(--dim);font-size:12px;width:100%;margin-top:4px}
+h1{font-size:17px;margin:0 0 6px;display:flex;align-items:center;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.lbl{color:var(--dim);font-size:12px;width:100%;margin-top:6px}
 button{background:var(--card);color:var(--dim);border:0;border-radius:7px;padding:6px 10px;
 font:inherit;font-size:13px;cursor:pointer}button.on{background:var(--accent);color:#fff}
+.tabs{margin-left:auto;display:flex;gap:4px}.tabs button{padding:5px 12px}
 main{padding:10px 12px 40px;max-width:760px;margin:0 auto}
 .chart{background:var(--card);border-radius:12px;padding:10px;margin:0 0 14px;break-inside:avoid}
 .chart h2{font-size:15px;margin:0 0 4px}.legend{display:flex;flex-wrap:wrap;gap:4px 12px;
@@ -221,43 +235,85 @@ height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 display:flex}.c span{flex:none;height:100%}.c b{position:absolute;inset:0;display:flex;
 align-items:center;justify-content:center;font-size:clamp(8px,2.3vw,12px);font-weight:600;
 color:#fff;text-shadow:0 0 2px #000}.c.n b{color:#3a4150;text-shadow:none}
+.c.hl{outline:3px solid #fff;outline-offset:-1px;z-index:1;overflow:visible}
 #tip{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);background:#232834;
 padding:8px 12px;border-radius:8px;font-size:13px;display:none;z-index:3}
 .note{color:var(--dim);font-size:12px}
+/* quiz */
+.hidden{display:none!important}
+.q-spot{background:var(--card);border-radius:12px;padding:12px;text-align:center}
+.q-ctx{font-size:16px;font-weight:600}.q-sub{color:var(--dim);font-size:12px;margin-top:2px}
+.cards{display:flex;justify-content:center;gap:10px;margin:14px 0 6px}
+.pc{width:62px;height:86px;border-radius:8px;background:#f4f4f6;display:flex;flex-direction:column;
+align-items:center;justify-content:center;font-weight:700;line-height:1;box-shadow:0 2px 6px #0008}
+.pc .r{font-size:34px}.pc .s{font-size:26px;margin-top:2px}
+.htype{color:var(--dim);font-size:13px}
+.acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:12px 0}
+.acts button{padding:16px 8px;font-size:16px;font-weight:600;color:#fff;border-radius:10px}
+.acts button:disabled{opacity:.45}.acts button.pick{opacity:1;outline:3px solid #fff}
+.fb{border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:15px}
+.fb.good{background:#1d3b2d}.fb.ok{background:#3b351d}.fb.bad{background:#3e2222}
+.fb b{font-size:16px}
+.bar{display:flex;gap:14px;justify-content:center;color:var(--dim);font-size:13px;margin:8px 0}
+.bar b{color:var(--text)}
+.next{width:100%;padding:14px;font-size:16px;background:var(--accent);color:#fff;margin:0 0 12px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;text-align:left;
+border-bottom:1px solid #232834}th{color:var(--dim);font-weight:500}td.n{text-align:right;
+white-space:nowrap}.pct{font-weight:600}
+details{background:var(--card);border-radius:10px;padding:8px 10px;margin:0 0 10px}
+summary{cursor:pointer;color:var(--dim)}
 @media print{header{position:static}button:not(.on){display:none}#tip{display:none}
 body{background:#fff;color:#000}.chart{background:#fff;border:1px solid #ccc}}
 </style></head><body>
-<header><h1>Preflop range book</h1>
-<div class="row" id="depths"></div><div class="row" id="sits"></div>
-<div class="row" id="heroes"></div><div class="note" id="info"></div></header>
-<main id="out"></main><div id="tip"></div>
+<header><h1>Preflop range book<span class="tabs"><button id="tabC">Charts</button>
+<button id="tabQ">Quiz</button><button id="tabS">Stats</button></span></h1>
+<div id="hdrC"><div class="row" id="depths"></div><div class="row" id="sits"></div>
+<div class="row" id="heroes"></div><div class="note" id="info"></div></div>
+</header>
+<main id="out"></main>
+<main id="quiz" class="hidden">
+<details id="setup"><summary>Spots to practise: <span id="setsum"></span></summary>
+<div class="lbl">Stack depth (none picked = all)</div><div class="row" id="qd"></div>
+<div class="row" id="qdg"></div>
+<div class="lbl">Situation</div><div class="row" id="qs"></div>
+<div class="lbl">Your position</div><div class="row" id="qp"></div>
+<div class="lbl">Dealing</div><div class="row" id="qo"></div>
+<div class="note" id="qpool"></div></details>
+<div class="bar"><span>Streak <b id="sk">0</b></span><span>Best <b id="bk">0</b></span>
+<span>Today <b id="td">0/0</b></span></div>
+<div id="qbody"></div></main>
+<main id="stats" class="hidden"></main>
+<div id="tip"></div>
 <script>
 const DATA = __DATA__;
 const SITS = __SITS__, POS = __POS__, SRC = __SRC__;
 const GRID = __GRID__;
-let st = {d: Object.keys(DATA)[0], s: "First in", h: "All"};
+const DEPTHS = Object.keys(DATA).sort((a,b)=>a-b);
+let st = {d: DEPTHS[0], s: "First in", h: "All", tab: "C"};
+const $ = id => document.getElementById(id);
 function btns(el, items, cur, f){el.innerHTML="";for(const it of items){const b=
 document.createElement("button");b.textContent=it;if(it===cur)b.className="on";
 b.onclick=()=>f(it);el.appendChild(b)}}
 function render(){
   const D = DATA[st.d] || {};
-  btns(document.getElementById("depths"), Object.keys(DATA).map(k=>k+" bb"), st.d+" bb",
+  btns($("depths"), DEPTHS.map(k=>k+" bb"), st.d+" bb",
        v=>{st.d=v.split(" ")[0];render()});
-  btns(document.getElementById("sits"), SITS.filter(s=>D[s]), st.s, v=>{st.s=v;st.h="All";render()});
+  btns($("sits"), SITS.filter(s=>D[s]), st.s, v=>{st.s=v;st.h="All";render()});
   const S = D[st.s] || {};
-  btns(document.getElementById("heroes"), ["All"].concat(POS.filter(p=>S[p])), st.h,
+  btns($("heroes"), ["All"].concat(POS.filter(p=>S[p])), st.h,
        v=>{st.h=v;render()});
-  const out = document.getElementById("out"); out.innerHTML = "";
+  const out = $("out"); out.innerHTML = "";
   let n = 0;
   for (const p of POS){ if (!S[p] || (st.h!=="All" && st.h!==p)) continue;
-    for (const c of S[p]){ n++; out.appendChild(card(p, c)); } }
-  document.getElementById("info").textContent = n + " charts at " + st.d +
+    for (const c of S[p]){ n++; out.appendChild(card(p, c, st.s, st.d)); } }
+  $("info").textContent = n + " charts at " + st.d +
     " bb (" + (SRC[st.d] || "your ranges") + "). Tap a hand for its mix. Print (Cmd+P) to keep the charts shown.";
 }
-function card(p, c){
+function mixText(c, mix){return mix.map(m=>c.actions[m[0]][0]+" "+Math.round(100*m[1])+"%").join(", ")}
+function card(p, c, sit, d, mark){
   const div = document.createElement("div"); div.className = "chart";
-  const title = st.s==="First in" ? p+" first in" : p+" "+c.line;
-  div.innerHTML = "<h2>"+title+" \\u00b7 "+st.d+" bb</h2><div class='legend'>"+
+  const title = sit==="First in" ? p+" first in" : p+" "+c.line;
+  div.innerHTML = "<h2>"+title+" · "+d+" bb</h2><div class='legend'>"+
     c.actions.filter(a=>a[2]>0.0005).map(a=>"<span><i style='background:"+a[1]+"'></i>"+a[0]+
     " "+(100*a[2]).toFixed(1)+"%</span>").join("")+"<span>plays "+(100*c.range).toFixed(1)+
     "% of hands</span></div>";
@@ -265,17 +321,195 @@ function card(p, c){
   for (const row of GRID) for (const h of row){
     const cell = document.createElement("div"); const mix = c.cells[h]||[];
     const live = mix.filter(m=>c.actions[m[0]][0]!=="Fold");
-    cell.className = "c"+(live.length?"":" n");
+    cell.className = "c"+(live.length?"":" n")+(h===mark?" hl":"");
     for (const [k,f] of mix){const s=document.createElement("span");s.style.width=(100*f)+"%";
       s.style.background=c.actions[k][1];cell.appendChild(s)}
     const b=document.createElement("b");b.textContent=h;cell.appendChild(b);
-    cell.onclick=()=>{const t=document.getElementById("tip");t.textContent=h+": "+
-      mix.map(m=>c.actions[m[0]][0]+" "+Math.round(100*m[1])+"%").join(", ");
+    cell.onclick=()=>{const t=$("tip");t.textContent=h+": "+mixText(c, mix);
       t.style.display="block";clearTimeout(t._t);t._t=setTimeout(()=>t.style.display="none",2500)};
     g.appendChild(cell);}
   div.appendChild(g); return div;
 }
+
+// ---------------------------------------------------------------- quiz
+// Grading (the 70/30 rule): an action the chart takes 70% or more of the time is the only
+// right answer; otherwise every action at 30% or more is right; under 30% is wrong.
+const HI = 0.7, LO = 0.3;
+function freqs(c, h){
+  const f = c.actions.map(()=>0);
+  for (const [k,v] of (c.cells[h]||[])) f[k] += v;
+  if (!(c.cells[h]||[]).length) f[c.actions.length-1] = 1;   // no entry: a pure fold
+  return f;
+}
+function rightSet(f){
+  let s = f.map((v,i)=>v>=HI?i:-1).filter(i=>i>=0);
+  if (!s.length) s = f.map((v,i)=>v>=LO?i:-1).filter(i=>i>=0);
+  if (!s.length) { const m = Math.max(...f); s = f.map((v,i)=>v===m?i:-1).filter(i=>i>=0); }
+  return s;
+}
+function grade(c, h, k){
+  const f = freqs(c, h), ok = rightSet(f);
+  return {right: ok.includes(k), mixed: ok.length > 1, ok, f};
+}
+const COMBOS = h => h.length===2 ? 6 : h[2]==="s" ? 4 : 12;
+const CELL = {}; GRID.forEach((row,r)=>row.forEach((h,c)=>CELL[h]=[r,c]));
+function topAct(c, h){const f = freqs(c,h); return f.indexOf(Math.max(...f));}
+// A border hand: mixed (no action at 90%+), or a neighbour in the chart is played otherwise.
+function isBorder(c, h){
+  const f = freqs(c,h); if (Math.max(...f) < 0.9) return true;
+  const [r,col] = CELL[h], t = f.indexOf(Math.max(...f));
+  for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]){
+    const row = GRID[r+dr]; if (!row || !row[col+dc]) continue;
+    if (topAct(c, row[col+dc]) !== t) return true;
+  }
+  return false;
+}
+const GROUPS = {"Short 3-14": d=>+d<15, "Mid 15-30": d=>+d>=15&&+d<=30, "Deep 40+": d=>+d>=40};
+const OPTS = {border: "Border hands", weak: "Weak spots first", auto: "Auto next when right"};
+let cfg = Object.assign({d:[], s:[], p:[], border:true, weak:false, auto:true},
+  JSON.parse(localStorage.getItem("rbq_cfg")||"{}"));
+let stats = JSON.parse(localStorage.getItem("rbq_stats")||"{}");
+let run = Object.assign({streak:0, best:0, day:"", dn:0, dr:0},
+  JSON.parse(localStorage.getItem("rbq_run")||"{}"));
+const today = new Date().toLocaleDateString("sv");
+if (run.day !== today) { run.day = today; run.dn = 0; run.dr = 0; }
+function save(){localStorage.setItem("rbq_cfg",JSON.stringify(cfg));
+  localStorage.setItem("rbq_stats",JSON.stringify(stats));localStorage.setItem("rbq_run",JSON.stringify(run));}
+function pool(){
+  const out = [];
+  for (const d of DEPTHS){ if (cfg.d.length && !cfg.d.includes(d)) continue;
+    for (const s of SITS){ if (s==="Other lines" || (cfg.s.length && !cfg.s.includes(s))) continue;
+      const S = (DATA[d]||{})[s]; if (!S) continue;
+      for (const p of POS){ if (!S[p] || (cfg.p.length && !cfg.p.includes(p))) continue;
+        for (const c of S[p]) out.push({d, s, p, c, key: d+"|"+c.spot}); } } }
+  return out;
+}
+function toggle(list, v){const i=list.indexOf(v); if(i<0) list.push(v); else list.splice(i,1);}
+function chips(el, items, on, f, lab){el.innerHTML="";for(const it of items){
+  const b=document.createElement("button");b.textContent=lab?lab(it):it;
+  if(on(it))b.className="on";b.onclick=()=>{f(it);save();setup();};el.appendChild(b)}}
+function setup(){
+  chips($("qd"), DEPTHS, d=>cfg.d.includes(d), d=>toggle(cfg.d,d), d=>d);
+  chips($("qdg"), Object.keys(GROUPS), g=>{const ds=DEPTHS.filter(GROUPS[g]);
+    return ds.length && ds.every(d=>cfg.d.includes(d)) && cfg.d.length===ds.length;},
+    g=>{const ds=DEPTHS.filter(GROUPS[g]); cfg.d = ds;});
+  chips($("qs"), SITS.filter(s=>s!=="Other lines"), s=>cfg.s.includes(s), s=>toggle(cfg.s,s));
+  chips($("qp"), POS, p=>cfg.p.includes(p), p=>toggle(cfg.p,p));
+  chips($("qo"), Object.keys(OPTS), o=>cfg[o], o=>{cfg[o]=!cfg[o]}, o=>OPTS[o]);
+  const P = pool();
+  $("qpool").textContent = P.length + " charts in the mix." + (P.length?"":" Nothing fits: take a filter off.");
+  const sum = x => x.length ? x.join(", ") : "all";
+  $("setsum").textContent = (cfg.d.length? cfg.d.map(d=>d).join("/")+" bb" : "all depths")+
+    " · "+sum(cfg.s)+" · "+sum(cfg.p);
+  bar();
+}
+function bar(){$("sk").textContent=run.streak;$("bk").textContent=run.best;
+  $("td").textContent=run.dr+"/"+run.dn;}
+function pickW(items, w){let t=0; const ws=items.map(x=>{const v=Math.max(0,w(x)); t+=v; return v;});
+  let r=Math.random()*t; for(let i=0;i<items.length;i++){r-=ws[i]; if(r<=0) return items[i];}
+  return items[items.length-1];}
+const SUITS = [["s","♠","#1a1a1a"],["h","♥","#d22d2d"],["d","♦","#2563c9"],["c","♣","#1c8c3c"]];
+function deal(h){const sh=SUITS.slice().sort(()=>Math.random()-.5);
+  if (h.length===2) return [[h[0],sh[0]],[h[1],sh[1]]];
+  return h[2]==="s" ? [[h[0],sh[0]],[h[1],sh[0]]] : [[h[0],sh[0]],[h[1],sh[1]]];}
+let cur = null;
+function nextHand(){
+  const P = pool(); const body = $("qbody");
+  if (!P.length){ body.innerHTML = "<p class='note'>No charts fit these filters.</p>"; $("setup").open=true; return; }
+  // Spots: every chart equally often, or the ones you miss more (unplayed count as weak).
+  const spot = pickW(P, x=>{ if(!cfg.weak) return 1; const r=stats[x.key];
+    return r ? 0.2 + (r.n - r.r + 1)/(r.n + 2) * 3 : 2; });
+  const hands = GRID.flat();
+  const h = pickW(hands, x=>COMBOS(x) * (cfg.border ? (isBorder(spot.c, x) ? 1 : 0.04) : 1));
+  cur = {spot, h, cards: deal(h), done: false};
+  draw();
+}
+function ctx(sp){ return sp.s==="First in" ? sp.p+" · first in" : sp.p+" · "+sp.c.line; }
+function draw(){
+  const {spot, h, cards} = cur, c = spot.c, body = $("qbody");
+  body.innerHTML = "";
+  const box = document.createElement("div"); box.className = "q-spot";
+  box.innerHTML = "<div class='q-ctx'>"+spot.d+" bb · "+ctx(spot)+"</div><div class='q-sub'>"+
+    spot.s+" · 8-max, big blind ante"+(SRC[spot.d]?" · "+SRC[spot.d]:"")+"</div><div class='cards'>"+
+    cards.map(([r,s])=>"<div class='pc' style='color:"+s[2]+"'><span class='r'>"+(r==="T"?"10":r)+
+    "</span><span class='s'>"+s[1]+"</span></div>").join("")+"</div><div class='htype'>"+h+"</div>";
+  const acts = document.createElement("div"); acts.className = "acts";
+  c.actions.forEach((a,k)=>{ if (a[2] <= 0.0005 && a[0]!=="Fold") return;
+    const b = document.createElement("button"); b.textContent = a[0]; b.style.background = a[1];
+    b.dataset.k = k; b.onclick = ()=>answer(k); acts.appendChild(b); });
+  // Fold first, the way the client shows it.
+  const fb = [...acts.children].find(b=>c.actions[b.dataset.k][0]==="Fold");
+  if (fb) acts.prepend(fb);
+  box.appendChild(acts); body.appendChild(box);
+}
+function answer(k){
+  if (!cur || cur.done) return; cur.done = true;
+  const {spot, h} = cur, c = spot.c, g = grade(c, h, k);
+  const r = stats[spot.key] || (stats[spot.key] = {n:0, r:0, d:spot.d, s:spot.s, p:spot.p, line:spot.c.line});
+  r.n++; r.r += g.right; run.dn++; run.dr += g.right;
+  run.streak = g.right ? run.streak + 1 : 0; run.best = Math.max(run.best, run.streak);
+  const hk = (r.h = r.h || {}); if (!g.right) hk[h] = (hk[h]||0) + 1;
+  save(); bar();
+  for (const b of document.querySelectorAll(".acts button")){ b.disabled = true;
+    if (+b.dataset.k === k) b.classList.add("pick"); }
+  const body = $("qbody"), fb = document.createElement("div");
+  const okNames = g.ok.map(i=>c.actions[i][0]).join(" or ");
+  fb.className = "fb " + (g.right ? (g.mixed ? "ok" : "good") : "bad");
+  fb.innerHTML = (g.right ? "<b>Right</b>" + (g.mixed ? " (a mix: " + okNames + " are both fine)" : "")
+    : "<b>Wrong</b>: " + okNames) + "<br>" + h + ": " + mixText(c, c.cells[h]||[]) ;
+  body.appendChild(fb);
+  const nb = document.createElement("button"); nb.className = "next"; nb.textContent = "Next hand";
+  nb.onclick = nextHand; body.appendChild(nb);
+  body.appendChild(card(spot.p, c, spot.s, spot.d, h));
+  if (g.right && cfg.auto) cur.timer = setTimeout(()=>{ if (cur && cur.done && cur.h===h) nextHand(); }, 1100);
+  else nb.scrollIntoView({block:"nearest"});
+}
+document.addEventListener("keydown", e=>{
+  if (st.tab!=="Q" || !cur) return;
+  if (cur.done && (e.key===" "||e.key==="Enter")) { clearTimeout(cur.timer); nextHand(); e.preventDefault(); return; }
+  const bs = [...document.querySelectorAll(".acts button")], i = +e.key - 1;
+  if (!cur.done && i>=0 && i<bs.length) bs[i].click();
+});
+
+// ---------------------------------------------------------------- stats
+function pct(r,n){return n? Math.round(100*r/n)+"%" : "–";}
+function showStats(){
+  const el = $("stats"); const rows = Object.entries(stats).map(([k,v])=>Object.assign({k},v));
+  if (!rows.length){ el.innerHTML = "<p class='note'>No answers yet. Play some hands in Quiz.</p>"; return; }
+  const tot = rows.reduce((a,r)=>[a[0]+r.r,a[1]+r.n],[0,0]);
+  let html = "<p>All time: <b>"+tot[0]+" / "+tot[1]+"</b> right ("+pct(tot[0],tot[1])+
+    "). Today "+run.dr+" / "+run.dn+". Best streak "+run.best+".</p>";
+  const by = (f, title)=>{ const g = {};
+    for (const r of rows){ const x = f(r); (g[x] = g[x] || [0,0]); g[x][0]+=r.r; g[x][1]+=r.n; }
+    html += "<details open><summary>By "+title+"</summary><table>"+Object.entries(g)
+      .sort((a,b)=>a[1][0]/a[1][1]-b[1][0]/b[1][1]).map(([x,[r,n]])=>"<tr><td>"+x+
+      "</td><td class='n'>"+r+" / "+n+"</td><td class='n pct'>"+pct(r,n)+"</td></tr>").join("")+
+      "</table></details>"; };
+  by(r=>r.s, "situation"); by(r=>r.p, "position");
+  by(r=>+r.d<15?"3-14 bb":+r.d<=30?"15-30 bb":"40-60 bb", "depth");
+  const spots = rows.slice().sort((a,b)=>(a.r/a.n)-(b.r/b.n) || b.n-a.n);
+  html += "<details open><summary>By spot (weakest first)</summary><table><tr><th>Spot</th>"+
+    "<th class='n'>Right</th><th class='n'>%</th></tr>"+spots.map(r=>{
+      const miss = Object.entries(r.h||{}).sort((a,b)=>b[1]-a[1]).slice(0,4).map(x=>x[0]).join(" ");
+      return "<tr><td>"+r.d+" bb · "+(r.s==="First in"?r.p+" first in":r.p+" "+r.line)+
+      (miss?"<div class='note'>missed: "+miss+"</div>":"")+"</td><td class='n'>"+r.r+" / "+r.n+
+      "</td><td class='n pct'>"+pct(r.r,r.n)+"</td></tr>";}).join("")+"</table></details>";
+  html += "<button id='rst'>Reset stats</button>";
+  el.innerHTML = html;
+  $("rst").onclick = ()=>{ if (confirm("Clear all quiz stats on this device?")){
+    stats = {}; run = {streak:0,best:0,day:today,dn:0,dr:0}; save(); bar(); showStats(); } };
+}
+function tab(t){
+  st.tab = t; for (const [x,id] of [["C","tabC"],["Q","tabQ"],["S","tabS"]]) $(id).className = t===x?"on":"";
+  $("hdrC").classList.toggle("hidden", t!=="C"); $("out").classList.toggle("hidden", t!=="C");
+  $("quiz").classList.toggle("hidden", t!=="Q"); $("stats").classList.toggle("hidden", t!=="S");
+  if (t==="Q"){ setup(); if (!cur) nextHand(); }
+  if (t==="S") showStats();
+  try { localStorage.setItem("rbq_tab", t); } catch(e) {}
+}
+$("tabC").onclick=()=>tab("C"); $("tabQ").onclick=()=>tab("Q"); $("tabS").onclick=()=>tab("S");
 render();
+tab(location.hash==="#quiz" ? "Q" : location.hash==="#stats" ? "S" : (localStorage.getItem("rbq_tab")||"C"));
 </script></body></html>
 """
 
