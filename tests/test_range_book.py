@@ -56,3 +56,21 @@ def test_page_has_the_quiz(tmp_path):
     text = (tmp_path / "book.html").read_text()
     assert "const HI = 0.7, LO = 0.3;" in text and 'id="quiz"' in text
     assert "function quirk(c, h)" in text and "rbq2_stats" in text
+
+
+def test_reach_after_your_open():
+    table = {"CO": {40.0: {"raise_29pct": {"AA": 1.0, "A5s": 0.5}, "allin": {"22": 1.0}}},
+             "CO_COr_BTNa": {40.0: {"call": {"AA": 1.0}}}}
+    rc = R.reach(table, "CO_COr_BTNa", 40.0)
+    assert rc["AA"] == 1.0 and rc["A5s"] == 0.5 and rc["22"] == 0.0 and rc["72o"] == 0.0
+    assert R.reach(table, "BB_BTNr", 40.0) is None
+
+
+def test_audit_flags_order_and_position():
+    import range_audit as A
+    table = {"UTG": {20.0: {"raise_29pct": {"AA": 1.0, "A2s": 1.0, "KK": 1, "QQ": 1, "JJ": 1, "AKo": 1}}},
+             "CO": {20.0: {"raise_29pct": {"AA": 1.0}}}}
+    out = A.audit(table)
+    assert any("A2s plays 100% but the better A3s 0%" in t for _, t in out["order"])
+    assert any("CO opens" in t for _, t in out["position"])
+    assert not out["sums"]

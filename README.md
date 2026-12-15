@@ -69,6 +69,8 @@ Nothing else to install, no account, nothing goes online.
   at once with the 70/30 rule (70%+ is the only right action, under 30% is wrong, in between
   either is fine). It favours border hands, can deal your weakest spots more, and keeps
   streaks and per-spot accuracy in the browser (Stats tab).
+  `python range_audit.py` checks every chart for oddities: a worse hand played more than a
+  better one, a later seat opening less, big jumps between depths.
 - **Full MTT** (Final table > Session: Full MTT): a whole GG tournament at one 8-max
   table, from level 1 or a late registration to your bust or the win, with no clock. Each
   level lasts the hands a real table plays in it. The rest of the field is simulated: other

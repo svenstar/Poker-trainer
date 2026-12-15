@@ -21,6 +21,10 @@ marked. "Border hands" deals mostly hands near the edge of the range, so trash f
 up rarely; "Weak spots first" deals the spots you miss most more often. Stats: accuracy by
 situation, position, depth and spot, with the hands you miss. It's all kept in the
 browser (localStorage). Open the page as range_book.html#quiz to start in the quiz.
+After your own open (vs 3-bet, vs 3-bet jam) the hands you don't open are faded on the
+chart and never dealt: the solver's answer for them is noise. Solver quirks (a dot on the
+chart) also accept the action of the hand's family neighbours; see quirk() in the page.
+range_audit.py checks every chart for order, position and depth oddities.
 """
 
 import argparse
@@ -163,6 +167,24 @@ def chart(acts, spot=None):
     return {"actions": actions, "cells": cells, "range": 1.0 - share["Fold"]}
 
 
+REACHED = 0.05     # a hand you open less often than this never really faces the 3-bet
+
+
+def reach(table, spot, depth):
+    """After your own open (vs 3-bet, vs 3-bet jam, ...): how often you open each hand at
+    this depth (the non-all-in raises of your first-in chart), else None. The solver's
+    answer for a hand you never open is noise, so those hands aren't dealt in the quiz."""
+    hero, _, rest = spot.partition("_")
+    if not rest.startswith(hero + "r"):
+        return None
+    acts = table.get(hero, {}).get(depth)
+    if not acts:
+        return None
+    opens = [a for a in acts if a.startswith("raise")]
+    return {h: min(1.0, sum(float(acts[a].get(h, 0.0)) for a in opens))
+            for row in hand_grid() for h in row}
+
+
 def index(table, situations=None):
     """{depth: {situation: {hero: {line: spot}}}} for the spots with a depth."""
     out = {}
@@ -199,10 +221,15 @@ def page_data(table, situations=None):
                     labs = [a[0] for a in ch["actions"]]
                     cells = {h: [[labs.index(l), round(f, 2)] for l, f in mix if f >= 0.005]
                              for h, mix in ch["cells"].items()}
-                    dd.setdefault(sit, {}).setdefault(hero, []).append(
-                        {"line": line, "spot": lines[line],
+                    rc = reach(table, lines[line], d)
+                    entry = {"line": line, "spot": lines[line],
                          "actions": [[l, c, round(s, 3)] for l, c, s in ch["actions"]],
-                         "range": round(ch["range"], 3), "cells": cells})
+                         "range": round(ch["range"], 3), "cells": cells}
+                    if sit in ("First in", "Vs jam", "Vs 3-bet jam"):
+                        entry["mono"] = 1
+                    if rc:
+                        entry["out"] = [h for h, v in rc.items() if v < REACHED]
+                    dd.setdefault(sit, {}).setdefault(hero, []).append(entry)
     return data
 
 
@@ -236,7 +263,7 @@ display:flex}.c span{flex:none;height:100%}.c b{position:absolute;inset:0;displa
 align-items:center;justify-content:center;font-size:clamp(8px,2.3vw,12px);font-weight:600;
 color:#fff;text-shadow:0 0 2px #000}.c.n b{color:#3a4150;text-shadow:none}
 .c.hl{outline:3px solid #fff;outline-offset:-1px;z-index:1;overflow:visible}
-.c.q::after{content:"";position:absolute;top:2px;right:2px;width:5px;height:5px;border-radius:50%;
+.c.u{opacity:.28}.c.q::after{content:"";position:absolute;top:2px;right:2px;width:5px;height:5px;border-radius:50%;
 background:#fff;box-shadow:0 0 0 1px #000}
 #tip{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);background:#232834;
 padding:8px 12px;border-radius:8px;font-size:13px;display:none;z-index:3}
@@ -317,14 +344,14 @@ function card(p, c, sit, d, mark){
   const title = sit==="First in" ? p+" first in" : p+" "+c.line;
   div.innerHTML = "<h2>"+title+" · "+d+" bb</h2><div class='legend'>"+
     c.actions.filter(a=>a[2]>0.0005).map(a=>"<span><i style='background:"+a[1]+"'></i>"+a[0]+
-    " "+(100*a[2]).toFixed(1)+"%</span>").join("")+(GRID.flat().some(x=>quirk(c,x))?"<span>&#9679; solver quirk: either is fine</span>":"")+"<span>plays "+(100*c.range).toFixed(1)+
+    " "+(100*a[2]).toFixed(1)+"%</span>").join("")+(GRID.flat().some(x=>quirk(c,x))?"<span>&#9679; solver quirk: either is fine</span>":"")+(c.out&&c.out.length?"<span>faded: hands you don't open, never here</span>":"")+"<span>plays "+(100*c.range).toFixed(1)+
     "% of hands</span></div>";
   const g = document.createElement("div"); g.className="grid";
   for (const row of GRID) for (const h of row){
     const cell = document.createElement("div"); const mix = c.cells[h]||[];
     const live = mix.filter(m=>c.actions[m[0]][0]!=="Fold");
     const q = quirk(c, h);
-    cell.className = "c"+(live.length?"":" n")+(h===mark?" hl":"")+(q?" q":"");
+    cell.className = "c"+(live.length?"":" n")+(h===mark?" hl":"")+(q?" q":"")+(isOut(c,h)?" u":"");
     for (const [k,f] of mix){const s=document.createElement("span");s.style.width=(100*f)+"%";
       s.style.background=c.actions[k][1];cell.appendChild(s)}
     const b=document.createElement("b");b.textContent=h;cell.appendChild(b);
@@ -391,18 +418,27 @@ function monotone(c, h, i){
   const fold = c.actions[i][0] === "Fold";
   return steps(h, fold ? -1 : 1).every(x => freqs(c, x)[i] >= LO);
 }
+// After your own open, hands you never open (c.out) never reach the spot: not dealt, dimmed.
+function isOut(c, h){ if (!c._out) c._out = new Set(c.out || []); return c._out.has(h); }
 function quirk(c, h){
   if (!c._q) c._q = {};
   if (h in c._q) return c._q[h];
   const f = freqs(c, h), own = rightSet(f); let res = null;
+  if (isOut(c, h)) return c._q[h] = null;
+  const add = (i, via) => { res = res || {extra: [], via: []};
+    if (!res.extra.includes(i)) res.extra.push(i);
+    for (const x of via) if (!res.via.includes(x)) res.via.push(x); };
+  // First in and calling jams: a better hand should never play less than a worse one. If
+  // a hand one step worse in the family plays an action 70%+ and this one under 30%, the
+  // chart is out of order here (often a rare line the solver barely visited): either is fine.
+  if (c.mono) for (const w of steps(h, -1)){ if (isOut(c, w)) continue;
+    const fw = freqs(c, w);
+    f.forEach((v,i)=>{ if (!own.includes(i) && v < LO && fw[i] >= HI && c.actions[i][0] !== "Fold") add(i, [w]); }); }
   for (const [dr,dc] of LINES[kind(...CELL[h])]){
-    const nb = along(h, dr, dc); if (!nb) continue;
+    const nb = along(h, dr, dc); if (!nb || nb.some(x=>isOut(c, x))) continue;
     const fa = freqs(c, nb[0]), fb = freqs(c, nb[1]);
     f.forEach((v,i)=>{ if (own.includes(i) || v >= LO) return;
-      if (fa[i] >= LO && fb[i] >= LO && (fa[i]+fb[i])/2 >= 0.6 && monotone(c, h, i)) {
-        res = res || {extra: [], via: []};
-        if (!res.extra.includes(i)) res.extra.push(i);
-        for (const x of nb) if (!res.via.includes(x)) res.via.push(x); } });
+      if (fa[i] >= LO && fb[i] >= LO && (fa[i]+fb[i])/2 >= 0.6 && monotone(c, h, i)) add(i, nb); });
   }
   return c._q[h] = res;
 }
@@ -482,7 +518,7 @@ function nextHand(){
   const spot = pickW(P, x=>{ if(!cfg.weak) return 1; const r=stats[x.key];
     return r ? 0.2 + (r.n - r.r + 1)/(r.n + 2) * 3 : 2; });
   const hands = GRID.flat();
-  const h = pickW(hands, x=>COMBOS(x) * (cfg.border ? (isBorder(spot.c, x) ? 1 : 0.04) : 1));
+  const h = pickW(hands, x=>isOut(spot.c, x) ? 0 : COMBOS(x) * (cfg.border ? (isBorder(spot.c, x) ? 1 : 0.04) : 1));
   cur = {spot, h, cards: deal(h), done: false, t: Date.now()};
   draw();
 }
@@ -520,10 +556,10 @@ function answer(k){
   fb.className = "fb " + (g.right ? (g.mixed ? "ok" : "good") : "bad");
   const pc = i => c.actions[i][0] + " (" + Math.round(100*g.f[i]) + "%)";
   const qk = g.q && g.q.extra.includes(k);
-  fb.innerHTML = (g.right ? "<b>Right</b>: you " + pc(k) + (qk ? "" : g.mixed ? ". A mix: " + okNames +
+  fb.innerHTML = (g.right ? "<b>Right</b>: you " + pc(k) + (qk || g.raw.length < 2 ? "" : g.mixed ? ". A mix: " + okNames +
     " are both fine" : "") : "<b>Wrong</b>: you " + pc(k) + ". Right: " + g.ok.map(pc).join(" or ")) +
-    "<br>" + h + ": " + mixText(c, c.cells[h]||[]) + (g.q ? "<br><span class='note'>Solver quirk: it plays like " +
-    g.q.via.join(" and ") + ", so " + g.q.extra.map(i=>c.actions[i][0]).join(" / ") +
+    "<br>" + h + ": " + mixText(c, c.cells[h]||[]) + (g.q ? "<br><span class='note'>Solver quirk (compare " +
+    g.q.via.join(", ") + "): " + g.q.extra.map(i=>c.actions[i][0]).join(" / ") +
     " counts as right too. Raw chart: " + g.raw.map(pc).join(" or ") + "</span>" : "");
   body.appendChild(fb);
   const nb = document.createElement("button"); nb.className = "next"; nb.textContent = "Next hand";
