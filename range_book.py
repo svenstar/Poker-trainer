@@ -372,6 +372,25 @@ function along(h, dr, dc){
   if (out[0] && !out[1] && ok(r+2*dr, c+2*dc)) return [out[0], GRID[r+2*dr][c+2*dc]];
   return null;
 }
+// The chart must stay monotone: a hand may only play an action looser than the chart says
+// if every hand one step stronger in any family (kicker up, top card up, connector up,
+// bigger pair; top card up only for non-connectors) plays it too, and may only fold where the chart plays it if every hand one
+// step weaker folds. So 42s can't get an open while 43s folds, nor 52s while 62s folds.
+function steps(h, sg){
+  const [r,c] = CELL[h], k = kind(r,c), out = [];
+  const dirs = k === "p" ? [[-1,-1]] : k === "s" ? [[0,-1],[-1,0],[-1,-1]] : [[-1,0],[0,-1],[-1,-1]];
+  for (const [dr,dc] of dirs){ const rr = r+sg*dr, cc = c+sg*dc;
+    if (!GRID[rr] || !GRID[rr][cc] || kind(rr,cc) !== k) continue;
+    if (dr && dc && k !== "p" && !(connector(r,c) && connector(rr,cc))) continue;
+    // Top card up turns a connector into a gapper (87s -> 97s): not stronger, so skipped.
+    if (!(dr && dc) && connector(r,c) && (k === "s" ? dr : dc)) continue;
+    out.push(GRID[rr][cc]); }
+  return out;
+}
+function monotone(c, h, i){
+  const fold = c.actions[i][0] === "Fold";
+  return steps(h, fold ? -1 : 1).every(x => freqs(c, x)[i] >= LO);
+}
 function quirk(c, h){
   if (!c._q) c._q = {};
   if (h in c._q) return c._q[h];
@@ -380,7 +399,7 @@ function quirk(c, h){
     const nb = along(h, dr, dc); if (!nb) continue;
     const fa = freqs(c, nb[0]), fb = freqs(c, nb[1]);
     f.forEach((v,i)=>{ if (own.includes(i) || v >= LO) return;
-      if (fa[i] >= LO && fb[i] >= LO && (fa[i]+fb[i])/2 >= 0.6) {
+      if (fa[i] >= LO && fb[i] >= LO && (fa[i]+fb[i])/2 >= 0.6 && monotone(c, h, i)) {
         res = res || {extra: [], via: []};
         if (!res.extra.includes(i)) res.extra.push(i);
         for (const x of nb) if (!res.via.includes(x)) res.via.push(x); } });
