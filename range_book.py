@@ -443,10 +443,21 @@ function quirk(c, h){
   }
   return c._q[h] = res;
 }
-function grade(c, h, k){
+// Raise sizes (and all-in) at 20 bb and deeper: the solver splits hands between a jam and
+// a normal raise (or two open sizes) that are worth about the same, so AKo jams while AQo
+// 3-bets small. There the raises count as one action: if raising together passes the 70/30
+// rule, every raise size the chart uses in this spot is right.
+const aggr = c => c.actions.map((a,i)=>/^(Raise|Open|All-in)/.test(a[0]) && a[2] > 0.005 ? i : -1).filter(i=>i>=0);
+function grade(c, h, k, d){
   const f = freqs(c, h), raw = rightSet(f), q = quirk(c, h);
-  const ok = q ? raw.concat(q.extra) : raw;
-  return {right: ok.includes(k), mixed: ok.length > 1, ok, f, q, raw};
+  let ok = q ? raw.concat(q.extra) : raw, size = null;
+  const A = aggr(c);
+  if (+d >= 20 && A.length > 1 && A.includes(k) && !ok.includes(k)){
+    const tot = A.reduce((s,i)=>s+f[i], 0), merged = f.map((v,i)=>A.includes(i) ? 0 : v);
+    merged[A[0]] = tot;
+    if (rightSet(merged).includes(A[0])) { size = A.filter(i=>f[i] > 0.005 || i === k); ok = ok.concat([k]); }
+  }
+  return {right: ok.includes(k), mixed: ok.length > 1, ok, f, q, raw, size};
 }
 const COMBOS = h => h.length===2 ? 6 : h[2]==="s" ? 4 : 12;
 const CELL = {}; GRID.forEach((row,r)=>row.forEach((h,c)=>CELL[h]=[r,c]));
@@ -548,7 +559,7 @@ function draw(){
 function answer(k){
   // A tap in the first moment after a new hand is dealt is a leftover tap: ignore it.
   if (!cur || cur.done || Date.now() - cur.t < 350) return; cur.done = true;
-  const {spot, h} = cur, c = spot.c, g = grade(c, h, k);
+  const {spot, h} = cur, c = spot.c, g = grade(c, h, k, spot.d);
   const r = stats[spot.key] || (stats[spot.key] = {n:0, r:0, d:spot.d, s:spot.s, p:spot.p, line:spot.c.line});
   r.n++; r.r += g.right; run.dn++; run.dr += g.right;
   run.streak = g.right ? run.streak + 1 : 0; run.best = Math.max(run.best, run.streak);
@@ -560,12 +571,14 @@ function answer(k){
   const okNames = g.ok.map(i=>c.actions[i][0]).join(" or ");
   fb.className = "fb " + (g.right ? (g.mixed ? "ok" : "good") : "bad");
   const pc = i => c.actions[i][0] + " (" + Math.round(100*g.f[i]) + "%)";
-  const qk = g.q && g.q.extra.includes(k);
+  const qk = (g.q && g.q.extra.includes(k)) || g.size;
   fb.innerHTML = (g.right ? "<b>Right</b>: you " + pc(k) + (qk || g.raw.length < 2 ? "" : g.mixed ? ". A mix: " + okNames +
     " are both fine" : "") : "<b>Wrong</b>: you " + pc(k) + ". Right: " + g.ok.map(pc).join(" or ")) +
     "<br>" + h + ": " + mixText(c, c.cells[h]||[]) + (g.q ? "<br><span class='note'>Solver quirk (compare " +
     g.q.via.join(", ") + "): " + g.q.extra.map(i=>c.actions[i][0]).join(" / ") +
-    " counts as right too. Raw chart: " + g.raw.map(pc).join(" or ") + "</span>" : "");
+    " counts as right too. Raw chart: " + g.raw.map(pc).join(" or ") + "</span>" : "") +
+    (g.size ? "<br><span class='note'>Raise size: " + g.size.map(pc).join(" and ") +
+    " are worth about the same this deep, so any of them is right.</span>" : "");
   body.appendChild(fb);
   const nb = document.createElement("button"); nb.className = "next"; nb.textContent = "Next hand";
   nb.onclick = nextHand; body.appendChild(nb);
