@@ -306,6 +306,7 @@ body{background:#fff;color:#000}.chart{background:#fff;border:1px solid #ccc}}
 <div class="row" id="qdg"></div>
 <div class="lbl">Situation</div><div class="row" id="qs"></div>
 <div class="lbl">Your position</div><div class="row" id="qp"></div>
+<div class="lbl">Opponent (the opener, 3-bettor, jammer or limper; first in has none)</div><div class="row" id="qv"></div>
 <div class="lbl">Dealing</div><div class="row" id="qo"></div>
 <div class="note" id="qpool"></div></details>
 <div class="bar"><span>Streak <b id="sk">0</b></span><span>Best <b id="bk">0</b></span>
@@ -462,7 +463,7 @@ function isBorder(c, h){
 }
 const GROUPS = {"Short 3-14": d=>+d<15, "Mid 15-30": d=>+d>=15&&+d<=30, "Deep 40+": d=>+d>=40};
 const OPTS = {border: "Border hands", weak: "Weak spots first", auto: "Auto next when right"};
-let cfg = Object.assign({d:[], s:[], p:[], border:true, weak:false, auto:true},
+let cfg = Object.assign({d:[], s:[], p:[], v:[], border:true, weak:false, auto:true},
   JSON.parse(localStorage.getItem("rbq_cfg")||"{}"));
 // Stats from before solver quirks were graded as right are dropped (keys rbq_stats / rbq_run).
 try { localStorage.removeItem("rbq_stats"); localStorage.removeItem("rbq_run"); } catch(e) {}
@@ -473,13 +474,16 @@ const today = new Date().toLocaleDateString("sv");
 if (run.day !== today) { run.day = today; run.dn = 0; run.dr = 0; }
 function save(){localStorage.setItem("rbq_cfg",JSON.stringify(cfg));
   localStorage.setItem("rbq2_stats",JSON.stringify(stats));localStorage.setItem("rbq2_run",JSON.stringify(run));}
+// The other players in a chart's line ("vs BTN open" -> BTN, "vs UTG, LJ limps" -> UTG, LJ).
+function villains(c){ return c.line.split(",").join(" ").split(" ").filter(t=>POS.includes(t)); }
 function pool(){
   const out = [];
   for (const d of DEPTHS){ if (cfg.d.length && !cfg.d.includes(d)) continue;
     for (const s of SITS){ if (s==="Other lines" || (cfg.s.length && !cfg.s.includes(s))) continue;
       const S = (DATA[d]||{})[s]; if (!S) continue;
       for (const p of POS){ if (!S[p] || (cfg.p.length && !cfg.p.includes(p))) continue;
-        for (const c of S[p]) out.push({d, s, p, c, key: d+"|"+c.spot}); } } }
+        for (const c of S[p]){ if (cfg.v.length && !villains(c).some(v=>cfg.v.includes(v))) continue;
+          out.push({d, s, p, c, key: d+"|"+c.spot}); } } } }
   return out;
 }
 function toggle(list, v){const i=list.indexOf(v); if(i<0) list.push(v); else list.splice(i,1);}
@@ -493,12 +497,13 @@ function setup(){
     g=>{const ds=DEPTHS.filter(GROUPS[g]); cfg.d = ds;});
   chips($("qs"), SITS.filter(s=>s!=="Other lines"), s=>cfg.s.includes(s), s=>toggle(cfg.s,s));
   chips($("qp"), POS, p=>cfg.p.includes(p), p=>toggle(cfg.p,p));
+  chips($("qv"), POS, v=>cfg.v.includes(v), v=>toggle(cfg.v,v));
   chips($("qo"), Object.keys(OPTS), o=>cfg[o], o=>{cfg[o]=!cfg[o]}, o=>OPTS[o]);
   const P = pool();
   $("qpool").textContent = P.length + " charts in the mix." + (P.length?"":" Nothing fits: take a filter off.");
   const sum = x => x.length ? x.join(", ") : "all";
   $("setsum").textContent = (cfg.d.length? cfg.d.map(d=>d).join("/")+" bb" : "all depths")+
-    " · "+sum(cfg.s)+" · "+sum(cfg.p);
+    " · "+sum(cfg.s)+" · "+sum(cfg.p)+(cfg.v.length?" · vs "+cfg.v.join(", "):"");
   bar();
 }
 function bar(){$("sk").textContent=run.streak;$("bk").textContent=run.best;
