@@ -1597,6 +1597,160 @@ class ChartWindow:
                            fill=C["text"], anchor="w", font=FH(11))
 
 
+class RangeBrowser:
+    """Every preflop range the bots play (range_book.py): pick the depth, the situation,
+    your position and the line; the 13x13 chart shows each hand's mix (click a hand)."""
+
+    CELL_W, CELL_H = 46, 32
+    PAGE = 12       # lines per page ("Other lines" has thousands)
+
+    def __init__(self, app):
+        import range_book as RB
+        self.RB, self.app = RB, app
+        if STUDY_TABLE is None:
+            load_study_table()
+        self.table = STUDY_TABLE or {}
+        self.idx = RB.index(self.table)
+        self.depths = sorted(self.idx)
+        self.depth = 40.0 if 40.0 in self.idx else (self.depths[0] if self.depths else None)
+        self.sit, self.hero, self.line, self.page, self.picked = "First in", None, None, 0, None
+        self.top = tk.Toplevel(app.root)
+        self.top.title("Preflop ranges")
+        self.top.configure(bg=C["bg"])
+        self.top.resizable(False, False)
+        self.w = 13 * self.CELL_W + 40
+        self.h = 13 * self.CELL_H + 330
+        self.cv = tk.Canvas(self.top, width=self.w, height=self.h, bg=C["bg"],
+                            highlightthickness=0)
+        self.cv.pack()
+        self.top.protocol("WM_DELETE_WINDOW", self.close)
+        self.alive = True
+        self.draw()
+
+    def close(self):
+        self.alive = False
+        self.top.destroy()
+
+    def set(self, **kw):
+        for k, v in kw.items():
+            setattr(self, k, v)
+        if "depth" in kw or "sit" in kw:
+            self.hero = self.line = None
+        if "hero" in kw:
+            self.line = None
+        if set(kw) & {"depth", "sit", "hero"}:
+            self.page = 0
+        self.picked = None
+        self.draw()
+
+    def chips(self, y, items, cur, on_pick, label=None):
+        cv = self.cv
+        if label:
+            cv.create_text(20, y + 6, text=label, fill=C["dim"], anchor="w", font=F(9))
+            y += 16
+        x = 20
+        for it, text in items:
+            w = text_w(text, FH(9)) + 20
+            if x + w > self.w - 20:
+                x, y = 20, y + 30
+            on = it == cur
+            app_button(self, x, y, w, 24, text, C["accent"] if on else C["card2"],
+                       lambda v=it: on_pick(v), fg="white" if on else C["dim"])
+            x += w + 6
+        return y + 32
+
+    def draw(self):
+        RB, cv = self.RB, self.cv
+        cv.delete("all")
+        cv.create_text(20, 22, text="Preflop ranges", fill=C["text"], anchor="w", font=FH(14))
+        cv.create_text(self.w - 20, 23, text="your sims and charts, as the bots play them",
+                       fill=C["dim"], anchor="e", font=F(9))
+        if not self.depths:
+            cv.create_text(self.w / 2, self.h / 2, text="No ranges found (my_ranges/).",
+                           fill=C["dim"], font=F(11))
+            return
+        y = 42
+        y = self.chips(y, [(d, f"{d:g} bb") for d in self.depths], self.depth,
+                       lambda v: self.set(depth=v))
+        at = self.idx.get(self.depth, {})
+        sits = [s for s in RB.SITUATIONS if s in at]
+        if self.sit not in sits:
+            self.sit = sits[0]
+        y = self.chips(y, [(s, s) for s in sits], self.sit, lambda v: self.set(sit=v))
+        heroes = [p for p in RB.POSITIONS if p in at.get(self.sit, {})]
+        if self.hero not in heroes:
+            self.hero = heroes[0] if heroes else None
+        y = self.chips(y, [(p, p) for p in heroes], self.hero, lambda v: self.set(hero=v),
+                       "You are")
+        lines = sorted(at.get(self.sit, {}).get(self.hero, {}), key=RB._line_key)
+        if self.line not in lines:
+            self.line = lines[0] if lines else None
+        if len(lines) > 1:
+            pages = (len(lines) + self.PAGE - 1) // self.PAGE
+            self.page = min(self.page, pages - 1)
+            shown = lines[self.page * self.PAGE:(self.page + 1) * self.PAGE]
+            items = [(ln, ln) for ln in shown]
+            if pages > 1:
+                items = ([("<", "\u25c0")] if self.page else []) + items + (
+                    [(">", f"\u25b6 {self.page + 1}/{pages}")] if self.page < pages - 1 else [])
+
+            def pick(v):
+                if v == "<":
+                    self.set(page=self.page - 1)
+                elif v == ">":
+                    self.set(page=self.page + 1)
+                else:
+                    self.set(line=v)
+            y = self.chips(y, items, self.line, pick, f"Line ({len(lines)})")
+        if self.line is None:
+            return
+        spot = at[self.sit][self.hero][self.line]
+        ch = RB.chart(self.table[spot][self.depth], spot)
+        cols = {lab: col for lab, col, _ in ch["actions"]}
+        x = 20
+        for lab, col, share in ch["actions"]:
+            if share < 0.0005:
+                continue
+            self.app.rrect_on(cv, x, y, x + 14, y + 14, 4, fill=col, outline="")
+            t = f"{lab}  {100 * share:.1f}%"
+            cv.create_text(x + 20, y + 7, text=t, fill=C["text"], anchor="w", font=F(9))
+            x += 30 + text_w(t, F(9))
+        cv.create_text(self.w - 20, y + 7, text=f"plays {100 * ch['range']:.1f}% of hands",
+                       fill=C["faint"], anchor="e", font=F(9))
+        gx, gy = 20, y + 26
+        for r, row in enumerate(RB.hand_grid()):
+            for c, h in enumerate(row):
+                x1, y1 = gx + c * self.CELL_W, gy + r * self.CELL_H
+                x2, y2 = x1 + self.CELL_W - 2, y1 + self.CELL_H - 2
+                mix = ch["cells"][h]
+                tag = f"h_{h}"
+                live = any(lab != "Fold" for lab, _ in mix)
+                px = x1
+                for lab, f in mix:
+                    w = (x2 - x1) * f
+                    cv.create_rectangle(px, y1, px + w, y2, fill=cols.get(lab, "#666666"),
+                                        outline="", tags=(tag,))
+                    px += w
+                cv.create_text((x1 + x2) / 2, (y1 + y2) / 2, text=h, tags=(tag,),
+                               fill="white" if live else "#9aa3b5", font=FH(9))
+                if h == self.picked:
+                    cv.create_rectangle(x1 - 1, y1 - 1, x2 + 1, y2 + 1, outline="white", width=3)
+                cv.tag_bind(tag, "<Button-1>", lambda e, h=h: (setattr(self, "picked", h),
+                                                               self.draw()))
+        y = gy + 13 * self.CELL_H + 12
+        title = (f"{self.hero} first in" if self.sit == "First in" else
+                 f"{self.hero} {self.line}") + f"  \u00b7  {self.depth:g} bb  \u00b7  {spot}"
+        cv.create_text(20, y + 8, text=title, fill=C["dim"], anchor="w", font=F(10))
+        if self.picked:
+            mix = ", ".join(f"{lab} {100 * f:.0f}%" for lab, f in
+                            sorted(ch["cells"][self.picked], key=lambda m: -m[1]))
+            cv.create_text(20, y + 32, text=f"{self.picked}:  {mix}", fill=C["gold"],
+                           anchor="w", font=FH(11))
+        else:
+            cv.create_text(20, y + 32, text="Click a hand for its mix.", fill=C["faint"],
+                           anchor="w", font=F(9))
+
+
 # ---------- equities for the decision details window ----------
 
 _TYPE_COMBOS = {}
@@ -2950,6 +3104,14 @@ class Trainer:
             self.details = DetailsWindow(self)
         self.details.show(node)
 
+    def open_ranges(self):
+        """The range browser (every depth, situation and line)."""
+        win = getattr(self, "range_win", None)
+        if win is not None and win.alive:
+            win.top.lift()
+            return
+        self.range_win = RangeBrowser(self)
+
     def open_chart(self, node=None):
         if self.chart is None or not self.chart.alive:
             self.chart = ChartWindow(self)
@@ -3824,8 +3986,11 @@ class Trainer:
                                self.drill_spot, lambda v: self.set_attr("drill_spot", v), 4)
             y = self.chip_grid(x, y, x2, "Stack depth (bb)", list(DRILL_DEPTHS), self.drill_depths,
                                lambda v: self.set_attr("drill_depths", v), 4)
-            self.button(x, y + 2, x2 - x, 30, "My report (every mode, all sessions)", C["card2"],
+            half = (x2 - x - 8) / 2
+            self.button(x, y + 2, half, 30, "My report", C["card2"],
                         self.open_report, size=10, fg=C["text"])
+            self.button(x + half + 8, y + 2, half, 30, "All preflop ranges", C["card2"],
+                        self.open_ranges, size=10, fg=C["text"])
             y += 40
         else:
             y = self.section(x, y, "SPOT SETUP")
