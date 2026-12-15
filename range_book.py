@@ -235,9 +235,10 @@ def page_data(table, situations=None):
 
 PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Preflop range book</title>
+<meta name="claude:search" content="A preflop range book and quiz for 8-max tournament poker with a big blind ante, 3 to 60 big blinds. Browse 13x13 hand charts by stack depth, situation and position, or drill: you're dealt a hand in a chosen spot, tap fold, call, raise or all-in, and it's graded on the chart with accuracy stats. Also known as a preflop trainer or range chart viewer.">
 <style>
 :root{--bg:#0f1115;--card:#181c23;--text:#e8eaf0;--dim:#8b93a3;--accent:#8b7cf6;
 --good:#2ea873;--ok:#e3b23c;--bad:#d9534f}
@@ -474,17 +475,18 @@ function isBorder(c, h){
 }
 const GROUPS = {"Short 3-14": d=>+d<15, "Mid 15-30": d=>+d>=15&&+d<=30, "Deep 40+": d=>+d>=40};
 const OPTS = {border: "Border hands", weak: "Weak spots first", auto: "Auto next when right"};
+const LS = k => { try { return localStorage.getItem(k); } catch(e) { return null; } };
 let cfg = Object.assign({d:[], s:[], p:[], v:[], border:true, weak:false, auto:true},
-  JSON.parse(localStorage.getItem("rbq_cfg")||"{}"));
+  JSON.parse(LS("rbq_cfg")||"{}"));
 // Stats from before solver quirks were graded as right are dropped (keys rbq_stats / rbq_run).
 try { localStorage.removeItem("rbq_stats"); localStorage.removeItem("rbq_run"); } catch(e) {}
-let stats = JSON.parse(localStorage.getItem("rbq2_stats")||"{}");
+let stats = JSON.parse(LS("rbq2_stats")||"{}");
 let run = Object.assign({streak:0, best:0, day:"", dn:0, dr:0},
-  JSON.parse(localStorage.getItem("rbq2_run")||"{}"));
+  JSON.parse(LS("rbq2_run")||"{}"));
 const today = new Date().toLocaleDateString("sv");
 if (run.day !== today) { run.day = today; run.dn = 0; run.dr = 0; }
-function save(){localStorage.setItem("rbq_cfg",JSON.stringify(cfg));
-  localStorage.setItem("rbq2_stats",JSON.stringify(stats));localStorage.setItem("rbq2_run",JSON.stringify(run));}
+function save(){ try { localStorage.setItem("rbq_cfg",JSON.stringify(cfg));
+  localStorage.setItem("rbq2_stats",JSON.stringify(stats));localStorage.setItem("rbq2_run",JSON.stringify(run)); } catch(e) {} }
 // The other players in a chart's line ("vs BTN open" -> BTN, "vs UTG, LJ limps" -> UTG, LJ).
 function villains(c){ return c.line.split(",").join(" ").split(" ").filter(t=>POS.includes(t)); }
 function pool(){
@@ -618,8 +620,10 @@ function showStats(){
       "</td><td class='n pct'>"+pct(r.r,r.n)+"</td></tr>";}).join("")+"</table></details>";
   html += "<button id='rst'>Reset stats</button>";
   el.innerHTML = html;
-  $("rst").onclick = ()=>{ if (confirm("Clear all quiz stats on this device?")){
-    stats = {}; run = {streak:0,best:0,day:today,dn:0,dr:0}; save(); bar(); showStats(); } };
+  // Tap twice to clear (no confirm(): some viewers block it).
+  $("rst").onclick = e=>{ const b = e.target;
+    if (!b.dataset.armed){ b.dataset.armed = 1; b.textContent = "Tap again to clear all stats"; return; }
+    stats = {}; run = {streak:0,best:0,day:today,dn:0,dr:0}; save(); bar(); showStats(); };
 }
 function tab(t){
   st.tab = t; for (const [x,id] of [["C","tabC"],["Q","tabQ"],["S","tabS"]]) $(id).className = t===x?"on":"";
@@ -631,7 +635,7 @@ function tab(t){
 }
 $("tabC").onclick=()=>tab("C"); $("tabQ").onclick=()=>tab("Q"); $("tabS").onclick=()=>tab("S");
 render();
-tab(location.hash==="#quiz" ? "Q" : location.hash==="#stats" ? "S" : (localStorage.getItem("rbq_tab")||"C"));
+tab(location.hash==="#quiz" ? "Q" : location.hash==="#stats" ? "S" : (LS("rbq_tab")||"C"));
 </script></body></html>
 """
 
