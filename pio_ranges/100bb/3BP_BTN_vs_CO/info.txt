@@ -1,0 +1,6 @@
+3BP_BTN_vs_CO at 100 bb: CO opens 2.40, BTN 3-bets 6.93, CO calls
+Starting pot: 16.35 bb   Effective stack: 93.07 bb
+OOP: CO (16.7% of hands)   IP: BTN (13.0% of hands)
+In PioSOLVER: paste OOP_CO.txt as the OOP range and IP_BTN.txt as the IP range,
+set the pot to 16.35 and the effective stack to 93.07 (or x100 if you use chips).
+Approximation: no sims deeper than 60 bb, so these are the 60 bb preflop ranges and sizes with 100 bb stacks (40 bb more behind). Replace with real 100 bb ranges (solver/pio_ranges.py --depths 100) once you have 100 bb sims.

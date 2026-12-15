@@ -22,7 +22,7 @@ Every spot `pio_ranges/` has ranges for, at every depth:
 That's 78 spot/depth combinations × 78 flops = 6,084 flops. 780 of them (10 combinations) were
 already in the library before this run, which left 5,304. On a 10-core Mac that's about 8–12 days.
 
-## Solving now (trimmed, 14 Dec)
+## Solved first (trimmed, 14-15 Dec: finished, 990 flops)
 
 The depths that come up most in MTTs on GG (20/30/40 bb) and the 7 most common spots:
 
@@ -31,6 +31,25 @@ The depths that come up most in MTTs on GG (20/30/40 bb) and the 7 most common s
 
 Expected to take about 30 h from 14 Dec evening. Rough times per flop: 20 bb SRP ~1.6 min,
 20 bb 3BP ~0.2–0.5 min, 30–40 bb SRP 2–4 min.
+
+## Running now (from 15 Dec, after the 20/30/40 bb run finished at 12:42)
+
+Your GG hands showed that at 60+ bb only about half of the flops are heads-up, and the 7
+spots above cover about a quarter of those (15 Dec, 1,597 hands). So the 100 bb run was cut down
+to what you actually play, in this order:
+
+1. **Deep 3-bet pots at 100 bb** (cheap, ~1-2 min per flop): BB vs BTN, SB vs BTN, BB vs CO,
+   BTN vs CO, BB vs SB (390 flops, a few hours).
+2. **BTN and CO vs BB at 100 bb** (~17 min per flop at 0.5%, 156 flops, about 44 h).
+3. **The skipped 20/30/40 bb spots** (item 2 below), then **limped pots at 30/40 bb** (item 1).
+
+`pio_ranges/100bb/` holds the **60 bb preflop ranges and sizes with 100 bb stacks** (40 bb more
+behind): your sims stop at 60 bb. Replace them with `solver/pio_ranges.py --depths 100` once
+you have 100 bb sims. Not queued at 100 bb: HJ/LJ/SB vs BB single-raised pots (rarely heads-up
+that deep in your hands). Multiway pots can't be solved by TexasSolver (heads-up only).
+
+    python3 solver/library_builder.py --depths 100 --spots 3BP_BB_vs_BTN,3BP_SB_vs_BTN,3BP_BB_vs_CO,3BP_BTN_vs_CO,3BP_BB_vs_SB
+    python3 solver/library_builder.py --depths 100 --spots SRP_BTN_vs_BB,SRP_CO_vs_BB
 
 ## Skipped for now (run later)
 
