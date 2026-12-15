@@ -15,3 +15,6 @@ study_ranges/
 # Your decisions in every mode (My report, Drill my leaks): kept on this PC only
 decision_log.jsonl
 hand_log.jsonl
+
+# The range book page (python range_book.py): made from your ranges, on this PC
+range_book.html
