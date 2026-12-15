@@ -236,6 +236,8 @@ display:flex}.c span{flex:none;height:100%}.c b{position:absolute;inset:0;displa
 align-items:center;justify-content:center;font-size:clamp(8px,2.3vw,12px);font-weight:600;
 color:#fff;text-shadow:0 0 2px #000}.c.n b{color:#3a4150;text-shadow:none}
 .c.hl{outline:3px solid #fff;outline-offset:-1px;z-index:1;overflow:visible}
+.c.q::after{content:"";position:absolute;top:2px;right:2px;width:5px;height:5px;border-radius:50%;
+background:#fff;box-shadow:0 0 0 1px #000}
 #tip{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);background:#232834;
 padding:8px 12px;border-radius:8px;font-size:13px;display:none;z-index:3}
 .note{color:var(--dim);font-size:12px}
@@ -315,17 +317,19 @@ function card(p, c, sit, d, mark){
   const title = sit==="First in" ? p+" first in" : p+" "+c.line;
   div.innerHTML = "<h2>"+title+" · "+d+" bb</h2><div class='legend'>"+
     c.actions.filter(a=>a[2]>0.0005).map(a=>"<span><i style='background:"+a[1]+"'></i>"+a[0]+
-    " "+(100*a[2]).toFixed(1)+"%</span>").join("")+"<span>plays "+(100*c.range).toFixed(1)+
+    " "+(100*a[2]).toFixed(1)+"%</span>").join("")+(GRID.flat().some(x=>quirk(c,x))?"<span>&#9679; solver quirk: either is fine</span>":"")+"<span>plays "+(100*c.range).toFixed(1)+
     "% of hands</span></div>";
   const g = document.createElement("div"); g.className="grid";
   for (const row of GRID) for (const h of row){
     const cell = document.createElement("div"); const mix = c.cells[h]||[];
     const live = mix.filter(m=>c.actions[m[0]][0]!=="Fold");
-    cell.className = "c"+(live.length?"":" n")+(h===mark?" hl":"");
+    const q = quirk(c, h);
+    cell.className = "c"+(live.length?"":" n")+(h===mark?" hl":"")+(q?" q":"");
     for (const [k,f] of mix){const s=document.createElement("span");s.style.width=(100*f)+"%";
       s.style.background=c.actions[k][1];cell.appendChild(s)}
     const b=document.createElement("b");b.textContent=h;cell.appendChild(b);
-    cell.onclick=()=>{const t=$("tip");t.textContent=h+": "+mixText(c, mix);
+    cell.onclick=()=>{const t=$("tip");t.textContent=h+": "+mixText(c, mix)+(q?". Solver quirk: "+
+      q.extra.map(i=>c.actions[i][0]).join(" / ")+" is fine too, like "+q.via.join(", "):"");
       t.style.display="block";clearTimeout(t._t);t._t=setTimeout(()=>t.style.display="none",2500)};
     g.appendChild(cell);}
   div.appendChild(g); return div;
@@ -347,9 +351,46 @@ function rightSet(f){
   if (!s.length) { const m = Math.max(...f); s = f.map((v,i)=>v===m?i:-1).filter(i=>i>=0); }
   return s;
 }
+// Solver quirks: a hand played unlike its natural neighbours in the same family (A2s folds
+// while A3s and A4s open; 87s folds while 98s opens and 76s mixes). Families are lines in
+// the chart: same top card with the kicker one up / down (suited or offsuit), same gap
+// with both cards one up / down (pairs, and connectors and gappers up to K-high with at
+// most two gaps). At the bottom of a line (x2, 22, 32s) the next two hands up count; the
+// top of a row (KQs, 87o) has no stronger neighbour, so it is left as it is. If both neighbours on a line play an action at 30%+ and
+// 60%+ on average while this hand plays it under 30%, that action is fine here too.
+const LINES = {p: [[-1,-1]], s: [[0,-1],[-1,-1]], o: [[-1,0],[-1,-1]]};
+function kind(r, c){ return r===c ? "p" : r<c ? "s" : "o"; }
+function connector(r, c){ const t = Math.min(r,c), gap = Math.abs(r-c); return t > 0 && gap <= 3; }
+function along(h, dr, dc){
+  const [r,c] = CELL[h], k = kind(r,c), out = [];
+  if (dr && dc && k !== "p" && !connector(r,c)) return null;
+  const ok = (rr, cc) => GRID[rr] && GRID[rr][cc] && kind(rr,cc)===k &&
+    (!(dr && dc) || k === "p" || connector(rr,cc));
+  for (const sg of [1,-1]) out.push(ok(r+sg*dr, c+sg*dc) ? GRID[r+sg*dr][c+sg*dc] : null);
+  if (out[0] && out[1]) return out;
+  // Only the weak end of a line (no hand below): out[0] is the stronger side.
+  if (out[0] && !out[1] && ok(r+2*dr, c+2*dc)) return [out[0], GRID[r+2*dr][c+2*dc]];
+  return null;
+}
+function quirk(c, h){
+  if (!c._q) c._q = {};
+  if (h in c._q) return c._q[h];
+  const f = freqs(c, h), own = rightSet(f); let res = null;
+  for (const [dr,dc] of LINES[kind(...CELL[h])]){
+    const nb = along(h, dr, dc); if (!nb) continue;
+    const fa = freqs(c, nb[0]), fb = freqs(c, nb[1]);
+    f.forEach((v,i)=>{ if (own.includes(i) || v >= LO) return;
+      if (fa[i] >= LO && fb[i] >= LO && (fa[i]+fb[i])/2 >= 0.6) {
+        res = res || {extra: [], via: []};
+        if (!res.extra.includes(i)) res.extra.push(i);
+        for (const x of nb) if (!res.via.includes(x)) res.via.push(x); } });
+  }
+  return c._q[h] = res;
+}
 function grade(c, h, k){
-  const f = freqs(c, h), ok = rightSet(f);
-  return {right: ok.includes(k), mixed: ok.length > 1, ok, f};
+  const f = freqs(c, h), raw = rightSet(f), q = quirk(c, h);
+  const ok = q ? raw.concat(q.extra) : raw;
+  return {right: ok.includes(k), mixed: ok.length > 1, ok, f, q, raw};
 }
 const COMBOS = h => h.length===2 ? 6 : h[2]==="s" ? 4 : 12;
 const CELL = {}; GRID.forEach((row,r)=>row.forEach((h,c)=>CELL[h]=[r,c]));
@@ -368,13 +409,15 @@ const GROUPS = {"Short 3-14": d=>+d<15, "Mid 15-30": d=>+d>=15&&+d<=30, "Deep 40
 const OPTS = {border: "Border hands", weak: "Weak spots first", auto: "Auto next when right"};
 let cfg = Object.assign({d:[], s:[], p:[], border:true, weak:false, auto:true},
   JSON.parse(localStorage.getItem("rbq_cfg")||"{}"));
-let stats = JSON.parse(localStorage.getItem("rbq_stats")||"{}");
+// Stats from before solver quirks were graded as right are dropped (keys rbq_stats / rbq_run).
+try { localStorage.removeItem("rbq_stats"); localStorage.removeItem("rbq_run"); } catch(e) {}
+let stats = JSON.parse(localStorage.getItem("rbq2_stats")||"{}");
 let run = Object.assign({streak:0, best:0, day:"", dn:0, dr:0},
-  JSON.parse(localStorage.getItem("rbq_run")||"{}"));
+  JSON.parse(localStorage.getItem("rbq2_run")||"{}"));
 const today = new Date().toLocaleDateString("sv");
 if (run.day !== today) { run.day = today; run.dn = 0; run.dr = 0; }
 function save(){localStorage.setItem("rbq_cfg",JSON.stringify(cfg));
-  localStorage.setItem("rbq_stats",JSON.stringify(stats));localStorage.setItem("rbq_run",JSON.stringify(run));}
+  localStorage.setItem("rbq2_stats",JSON.stringify(stats));localStorage.setItem("rbq2_run",JSON.stringify(run));}
 function pool(){
   const out = [];
   for (const d of DEPTHS){ if (cfg.d.length && !cfg.d.includes(d)) continue;
@@ -457,9 +500,12 @@ function answer(k){
   const okNames = g.ok.map(i=>c.actions[i][0]).join(" or ");
   fb.className = "fb " + (g.right ? (g.mixed ? "ok" : "good") : "bad");
   const pc = i => c.actions[i][0] + " (" + Math.round(100*g.f[i]) + "%)";
-  fb.innerHTML = (g.right ? "<b>Right</b>: you " + pc(k) + (g.mixed ? ". A mix: " + okNames +
+  const qk = g.q && g.q.extra.includes(k);
+  fb.innerHTML = (g.right ? "<b>Right</b>: you " + pc(k) + (qk ? "" : g.mixed ? ". A mix: " + okNames +
     " are both fine" : "") : "<b>Wrong</b>: you " + pc(k) + ". Right: " + g.ok.map(pc).join(" or ")) +
-    "<br>" + h + ": " + mixText(c, c.cells[h]||[]);
+    "<br>" + h + ": " + mixText(c, c.cells[h]||[]) + (g.q ? "<br><span class='note'>Solver quirk: it plays like " +
+    g.q.via.join(" and ") + ", so " + g.q.extra.map(i=>c.actions[i][0]).join(" / ") +
+    " counts as right too. Raw chart: " + g.raw.map(pc).join(" or ") + "</span>" : "");
   body.appendChild(fb);
   const nb = document.createElement("button"); nb.className = "next"; nb.textContent = "Next hand";
   nb.onclick = nextHand; body.appendChild(nb);

@@ -55,3 +55,4 @@ def test_page_has_the_quiz(tmp_path):
     R.write_page(table, tmp_path / "book.html")
     text = (tmp_path / "book.html").read_text()
     assert "const HI = 0.7, LO = 0.3;" in text and 'id="quiz"' in text
+    assert "function quirk(c, h)" in text and "rbq2_stats" in text
