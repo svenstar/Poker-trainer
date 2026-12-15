@@ -1663,8 +1663,11 @@ class RangeBrowser:
         RB, cv = self.RB, self.cv
         cv.delete("all")
         cv.create_text(20, 22, text="Preflop ranges", fill=C["text"], anchor="w", font=FH(14))
-        cv.create_text(self.w - 20, 23, text="your sims and charts, as the bots play them",
-                       fill=C["dim"], anchor="e", font=F(9))
+        src = RB.SOURCES.get(int(self.depth)) if self.depth else None
+        cv.create_text(self.w - 20, 23, text=(f"{self.depth:g} bb: {src.split(':')[0]}" if src
+                                              else "your sims and charts, as the bots play them"),
+                       fill=C["gold"] if src and "snapshot" in src else C["dim"], anchor="e",
+                       font=F(9))
         if not self.depths:
             cv.create_text(self.w / 2, self.h / 2, text="No ranges found (my_ranges/).",
                            fill=C["dim"], font=F(11))

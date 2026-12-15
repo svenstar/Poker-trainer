@@ -29,6 +29,13 @@ SITUATIONS = ["First in", "Vs open", "Vs 3-bet", "Vs jam", "Vs 3-bet jam", "Vs l
               "Other lines"]
 MAIN = SITUATIONS[:-1]
 TOKEN = re.compile(r"^(UTG1|UTG|LJ|HJ|CO|BTN|SB|BB)([rca])$")
+# Where each depth's ranges come from (my_ranges/README.txt): shown with the charts.
+SOURCES = {
+    15: "MonkerSolver sim", 20: "MonkerSolver sim", 30: "MonkerSolver sim",
+    40: "MonkerSolver sim",
+    50: "MonkerSolver sim, exported before it finished (a snapshot): see PREFLOP_SOURCES.md",
+    60: "MonkerSolver sim (two open sizes, 4-bets)",
+}
 COLOURS = {"Fold": "#4f6fa6", "Call": "#2ea873", "Raise": "#e3b23c", "All-in": "#c8478a"}
 
 
@@ -226,7 +233,7 @@ body{background:#fff;color:#000}.chart{background:#fff;border:1px solid #ccc}}
 <main id="out"></main><div id="tip"></div>
 <script>
 const DATA = __DATA__;
-const SITS = __SITS__, POS = __POS__;
+const SITS = __SITS__, POS = __POS__, SRC = __SRC__;
 const GRID = __GRID__;
 let st = {d: Object.keys(DATA)[0], s: "First in", h: "All"};
 function btns(el, items, cur, f){el.innerHTML="";for(const it of items){const b=
@@ -245,7 +252,7 @@ function render(){
   for (const p of POS){ if (!S[p] || (st.h!=="All" && st.h!==p)) continue;
     for (const c of S[p]){ n++; out.appendChild(card(p, c)); } }
   document.getElementById("info").textContent = n + " charts at " + st.d +
-    " bb. Tap a hand for its mix. Print (Cmd+P) to keep the charts shown.";
+    " bb (" + (SRC[st.d] || "your ranges") + "). Tap a hand for its mix. Print (Cmd+P) to keep the charts shown.";
 }
 function card(p, c){
   const div = document.createElement("div"); div.className = "chart";
@@ -278,6 +285,7 @@ def write_page(table, out, all_lines=False):
     html = (PAGE.replace("__DATA__", json.dumps(data, separators=(",", ":")))
             .replace("__SITS__", json.dumps(SITUATIONS if all_lines else MAIN))
             .replace("__POS__", json.dumps(POSITIONS))
+            .replace("__SRC__", json.dumps({f"{d:g}": v for d, v in SOURCES.items()}))
             .replace("__GRID__", json.dumps(hand_grid())))
     Path(out).write_text(html, encoding="utf-8")
     n = sum(len(v) for d in data.values() for s in d.values() for v in s.values())
