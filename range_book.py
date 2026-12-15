@@ -421,7 +421,7 @@ function nextHand(){
     return r ? 0.2 + (r.n - r.r + 1)/(r.n + 2) * 3 : 2; });
   const hands = GRID.flat();
   const h = pickW(hands, x=>COMBOS(x) * (cfg.border ? (isBorder(spot.c, x) ? 1 : 0.04) : 1));
-  cur = {spot, h, cards: deal(h), done: false};
+  cur = {spot, h, cards: deal(h), done: false, t: Date.now()};
   draw();
 }
 function ctx(sp){ return sp.s==="First in" ? sp.p+" · first in" : sp.p+" · "+sp.c.line; }
@@ -443,7 +443,8 @@ function draw(){
   box.appendChild(acts); body.appendChild(box);
 }
 function answer(k){
-  if (!cur || cur.done) return; cur.done = true;
+  // A tap in the first moment after a new hand is dealt is a leftover tap: ignore it.
+  if (!cur || cur.done || Date.now() - cur.t < 350) return; cur.done = true;
   const {spot, h} = cur, c = spot.c, g = grade(c, h, k);
   const r = stats[spot.key] || (stats[spot.key] = {n:0, r:0, d:spot.d, s:spot.s, p:spot.p, line:spot.c.line});
   r.n++; r.r += g.right; run.dn++; run.dr += g.right;
@@ -455,8 +456,10 @@ function answer(k){
   const body = $("qbody"), fb = document.createElement("div");
   const okNames = g.ok.map(i=>c.actions[i][0]).join(" or ");
   fb.className = "fb " + (g.right ? (g.mixed ? "ok" : "good") : "bad");
-  fb.innerHTML = (g.right ? "<b>Right</b>" + (g.mixed ? " (a mix: " + okNames + " are both fine)" : "")
-    : "<b>Wrong</b>: " + okNames) + "<br>" + h + ": " + mixText(c, c.cells[h]||[]) ;
+  const pc = i => c.actions[i][0] + " (" + Math.round(100*g.f[i]) + "%)";
+  fb.innerHTML = (g.right ? "<b>Right</b>: you " + pc(k) + (g.mixed ? ". A mix: " + okNames +
+    " are both fine" : "") : "<b>Wrong</b>: you " + pc(k) + ". Right: " + g.ok.map(pc).join(" or ")) +
+    "<br>" + h + ": " + mixText(c, c.cells[h]||[]);
   body.appendChild(fb);
   const nb = document.createElement("button"); nb.className = "next"; nb.textContent = "Next hand";
   nb.onclick = nextHand; body.appendChild(nb);
