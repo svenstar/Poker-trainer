@@ -323,6 +323,7 @@ How to bring in your MonkerSolver sims: [MONKER_GUIDE.md](MONKER_GUIDE.md).
 | `compare8.py` | two 8-max bots on exactly the same deals (paired): how much better one is, with far less noise than separate runs |
 | `solver/equity.py` | all-in equity between the 169 starting hands (+ card-removal weights) |
 | `solver/pushfold.py` | solves heads-up push/fold (fictitious play, exploitability < 0.001 bb/hand), `--show 10` prints charts |
+| `solver/shortstack8.py` | 8-max short-stack charts with a big blind ante, every 1 bb from 3 to 14 bb (jam, min-raise, SB limp and every response), into `my_ranges/`: see [SHORT_STACK.md](SHORT_STACK.md) |
 | `solver/build_preflop_tables.py` | hand-strength ranking + equity vs top-x% ranges, as plain Python data |
 | `solver/import_ranges.py` | your solver exports -> `bots/range_table.py`, compared with the kit's own push/fold solve |
 
