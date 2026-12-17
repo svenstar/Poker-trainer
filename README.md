@@ -58,6 +58,16 @@ Nothing else to install, no account, nothing goes online.
   VPIP, PFR, limps, 3-bets and their showdowns, typed as Nit / Reg / Passive / Wild. The
   report shows your results in pots against each type and your call/fold mistakes facing
   each type's jams. `python player_types.py GG-hands.zip --out types.md`
+- **All preflop ranges** (Drill > Setup > All preflop ranges): a browser for every range the
+  bots play, from your sims in `my_ranges/` and your charts in `study_ranges/`. Pick the depth
+  (15-60 bb), the situation (first in, vs open, vs 3-bet, vs jam, vs 3-bet jam, vs limp,
+  other lines), your position and the line, and see the 13x13 chart with each hand's mix
+  (click a hand). `python range_book.py` writes the main situations at every depth as one
+  page, `range_book.html`, to read on your phone or print. Add `--all-lines` for every line.
+- **Multiway preflop guide**: `python multiway_guide.py` writes `multiway_guide.html`: what to do
+  against an open and a caller (squeeze, the BB's calls) and when your open gets squeezed with a
+  caller in, averaged per seat from your sims at every depth, with the 70/30 rule and a short
+  list of rules of thumb for overcalls, limpers and multiway flops.
 - **Full MTT** (Final table > Session: Full MTT): a whole GG tournament at one 8-max
   table, from level 1 or a late registration to your bust or the win, with no clock. Each
   level lasts the hands a real table plays in it. The rest of the field is simulated: other

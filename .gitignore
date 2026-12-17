@@ -15,3 +15,10 @@ study_ranges/
 # Your decisions in every mode (My report, Drill my leaks): kept on this PC only
 decision_log.jsonl
 hand_log.jsonl
+
+# The range book page (python range_book.py): made from your ranges, on this PC
+range_book.html
+# The multiway guide page (python multiway_guide.py)
+multiway_guide.html
+# Three-way equity table (python solver/equity3.py, 19 MB)
+solver/preflop_equity3.npy
