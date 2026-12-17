@@ -18,3 +18,5 @@ hand_log.jsonl
 
 # The range book page (python range_book.py): made from your ranges, on this PC
 range_book.html
+# The multiway guide page (python multiway_guide.py)
+multiway_guide.html
