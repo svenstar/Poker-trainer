@@ -64,6 +64,13 @@ Nothing else to install, no account, nothing goes online.
   other lines), your position and the line, and see the 13x13 chart with each hand's mix
   (click a hand). `python range_book.py` writes the main situations at every depth as one
   page, `range_book.html`, to read on your phone or print. Add `--all-lines` for every line.
+  The page also has a **preflop quiz** for the phone: pick depths, situations and positions
+  (or leave them all on), tap your action for each dealt hand, and it's graded on the chart
+  at once with the 70/30 rule (70%+ is the only right action, under 30% is wrong, in between
+  either is fine). It favours border hands, can deal your weakest spots more, and keeps
+  streaks and per-spot accuracy in the browser (Stats tab).
+  `python range_audit.py` checks every chart for oddities: a worse hand played more than a
+  better one, a later seat opening less, big jumps between depths.
 - **Full MTT** (Final table > Session: Full MTT): a whole GG tournament at one 8-max
   table, from level 1 or a late registration to your bust or the win, with no clock. Each
   level lasts the hands a real table plays in it. The rest of the field is simulated: other
