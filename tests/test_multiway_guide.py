@@ -53,3 +53,18 @@ def test_write_page(tmp_path):
     assert "You keep" in page and "versus a heads-up 3-bet" in page
     assert "Rules of thumb" in page
     assert not any(k in page for k in ("__BODY__", "__TABS__", "__SUMMARY__", "__RULES__"))
+
+
+def test_write_page_with_model(tmp_path):
+    import numpy as np
+    from solver.multiway_model import Model
+    t = _table()
+    t["UTG"] = {40.0: {"raise_29pct": {"AA": 1.0, "KK": 1.0, "72o": 1.0}}}
+    t["CO_UTGr"] = {40.0: {"call": {"QQ": 1.0, "JJ": 1.0}}}
+    t["HJ_UTGr"] = {40.0: {"call": {"TT": 1.0}}}
+    eq3 = np.full((169, 169, 169), 1 / 3, dtype=np.float32)
+    out = tmp_path / "g.html"
+    mg.write_page(t, out, model=lambda d: Model(d, table=t, eq3=eq3))
+    page = out.read_text()
+    assert "Model charts" in page and "BTN vs an early opener" in page
+    assert "two callers (model)" in page

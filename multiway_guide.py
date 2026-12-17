@@ -13,7 +13,10 @@ at least 70% of the time count as "do it", 30-70% as "either is fine" (the 70/30
 
 Your MonkerSolver trees give only the big blind the option to flat behind a caller:
 everyone else squeezes or folds. That is a common simplification, so the guide marks the
-overcall and limper rules as rules of thumb, not solver output.
+overcall and limper rules as rules of thumb, not solver output. Where the three-way equity
+table is there (solver/equity3.py, built once), the page adds the approximate model's charts
+(solver/multiway_model.py) for overcalls and for the BB against an open and two callers;
+--no-model leaves them out.
 """
 
 import argparse
@@ -234,6 +237,67 @@ def depth_section(table, depth):
     return "\n".join(out)
 
 
+
+def model_section(table, depth, model):
+    """Charts from solver/multiway_model.py for the spots the sims leave out: overcalls
+    behind a caller (CO, BTN, SB) and the BB against an open and two callers."""
+    voc = vs_open_caller(table, depth)
+    hands = _hands()
+    out = ['<h2>Model charts: overcalls and two callers</h2><p class="note">Not solver output: '
+           "an approximate model (opponents on your sims' ranges, equity plus realisation, "
+           "matched to your sims' BB calls). Use it for 'close or nowhere near'.</p>"]
+    for hero in ("CO", "BTN", "SB"):
+        for g, gname in GROUPS:
+            spots = voc.get(hero, {}).get(g)
+            if not spots:
+                continue
+            evs = []
+            for spot in spots:
+                _, o, c = spot.split("_")
+                res = model.vs_open_caller(hero, o[:-1], c[:-1])
+                if res is not None:
+                    evs.append(res[0])
+            if not evs:
+                continue
+            ev = sum(evs) / len(evs)
+            sims = average(table, spots, depth)
+            sq = {h: sum(sims.get(lab, {}).get(h, 0.0) for lab in ("Squeeze", "All-in"))
+                  for h in hands}
+            acc = {"Squeeze": {h: sq[h] for h in hands if sq[h] > 0},
+                   "Call": {h: 1 - sq[h] for i, h in enumerate(model.names)
+                            if ev[i] > 0 and sq[h] < 0.5}}
+            calls = sorted(acc["Call"], key=lambda h: -ev[model.idx[h]])
+            close = [h for h in calls if ev[model.idx[h]] < 0.1]
+            rule = (f"<p><b>Squeeze (sims):</b> {compress([h for h in hands if sq[h] >= 0.5])}"
+                    f"<br><b>Call (model):</b> {compress(calls) if calls else 'nothing'}"
+                    + (f"<br><b>Barely worth it</b> (under 0.1 bb): {compress(close)}" if close else "")
+                    + "<br><b>Fold</b> the rest.</p>")
+            out.append(_card(f"{hero} vs {gname} + a caller: overcall?", acc, rule, evs))
+    # The BB against an open and two callers
+    for g, gname in GROUPS:
+        evs = []
+        openers = [p for p in rb.POSITIONS[:6] if group_of(p) == g]
+        for o in openers:
+            later = rb.POSITIONS[rb.POSITIONS.index(o) + 1:6]
+            for i, c1 in enumerate(later):
+                for c2 in later[i + 1:]:
+                    ev = model.vs_open_two_callers(o, c1, c2)
+                    if ev is not None:
+                        evs.append(ev)
+        if not evs:
+            continue
+        ev = sum(evs) / len(evs)
+        calls = [h for i, h in enumerate(model.names) if ev[i] > 0]
+        acc = {"Call": {h: 1.0 for h in calls}}
+        folds = [h for h in hands if h not in calls]
+        text = (f"<b>Fold:</b> {compress(folds)}<br><b>Call</b> the rest"
+                if len(compress(folds)) < len(compress(calls)) else
+                f"<b>Call:</b> {compress(calls)}<br><b>Fold</b> the rest")
+        rule = (f"<p>{text}. Squeeze your best hands as against one caller. "
+                f"You play {100 * share(acc['Call']):.0f}% of hands.</p>")
+        out.append(_card(f"BB vs {gname} + two callers (model)", acc, rule, evs))
+    return "\n".join(out)
+
 SUMMARY = """
 <div class="card rules"><h3>The short version</h3>
 <p><b>Open and a caller in front of you (not in the BB):</b> squeeze or fold, no flat calls.
@@ -245,18 +309,22 @@ fold the weak offsuit hands.</p>
 <p><b>You opened, got a caller, and someone squeezes:</b> keep only about 30% of your opens
 (against 50-70% versus a heads-up 3-bet): about 99+, AJs+, KTs+, AQo+, tighter from early
 seats. The caller behind you makes everything else a fold.</p>
+<p><b>Open and two callers, in the BB (model):</b> don't widen because of the price: call
+about as wide as against one caller at 20-40 bb, tighter at 60 bb.</p>
 <p class="note">Pick your depth above for the exact charts. The 50 bb sim is an unfinished
-snapshot.</p></div>
+snapshot. Charts marked "model" are approximate; 100 bb plays like 60 bb there.</p></div>
 """
 
 RULES = """
 <h2>Rules of thumb (not from the solver)</h2>
 <div class="card rules">
-<p><b>Overcalling behind a caller.</b> Your sims only let the big blind flat here; everyone
-else squeezes or folds, and that is a fine simple strategy. If you do overcall, do it only in
-position (BTN, or CO against an early opener) at 40 bb or more, with pairs 22-88 and suited
-aces or suited connectors that aren't in the squeeze range. From the SB: squeeze or fold.</p>
-<p><b>Against limpers.</b> Raise to 3 bb plus 1 bb per limper with roughly the top half of
+<p><b>Overcalling behind a caller.</b> Your sims only let the big blind flat here. The
+model charts (pick a depth) find overcalls worth only 1-2% of hands, all close to zero:
+mostly 66-88 and a few suited broadways on the BTN. So squeeze or fold is nearly right.
+Small pairs 22-55 don't make it at 20-60 bb; the model can't see their set value at 100 bb,
+so there a BTN overcall with them is your call. From the SB: squeeze or fold.</p>
+<p><b>Against limpers</b> (no model: with a guessed limper range it rated limping behind
+with almost anything as profitable, which it isn't). Raise to 3 bb plus 1 bb per limper with roughly the top half of
 your open range from that seat. Limp behind only from the BTN or SB, at 40 bb or more, with
 small pairs and suited connectors. In the BB, raise your strong hands and check the rest.</p>
 <p><b>After the flop, three or more players.</b> A raise or check-raise means two pair or
@@ -317,7 +385,8 @@ def depths_with_spots(table):
     return sorted(ds)
 
 
-def write_page(table, out, depths=None):
+def write_page(table, out, depths=None, model=None):
+    """model: a function depth -> solver.multiway_model.Model, or None for no model charts."""
     depths = depths or depths_with_spots(table)
     tabs, body = [], []
     for d in depths:
@@ -325,7 +394,8 @@ def write_page(table, out, depths=None):
         tabs.append(f'<button data-d="{key}">{key} bb</button>')
         src = html.escape(rb.SOURCES.get(int(d), "your ranges"))
         body.append(f'<section class="depth" data-d="{key}"><p class="note">{key} bb: {src}.</p>'
-                    f"{depth_section(table, d)}</section>")
+                    f"{depth_section(table, d)}"
+                    f"{model_section(table, d, model(d)) if model and d >= 20 else ''}</section>")
     first = json.dumps(f"{depths[len(depths) // 2]:g}") if depths else '""'
     page = (PAGE.replace("__TABS__", "".join(tabs)).replace("__BODY__", "\n".join(body))
             .replace("__SUMMARY__", SUMMARY).replace("__RULES__", RULES).replace("__FIRST__", first))
@@ -336,8 +406,17 @@ def write_page(table, out, depths=None):
 def main():
     ap = argparse.ArgumentParser(description="Multiway preflop guide from your ranges.")
     ap.add_argument("--out", default=str(HERE / "multiway_guide.html"))
+    ap.add_argument("--no-model", action="store_true",
+                    help="leave out the model's overcall and two-caller charts")
     a = ap.parse_args()
-    n, size = write_page(rb.load_table(), a.out)
+    table = rb.load_table()
+    model = None
+    if not a.no_model:
+        from solver.multiway_model import Model, load_eq3
+        eq3 = load_eq3()          # built once (a few minutes, needs a C compiler)
+        if eq3 is not None:
+            model = lambda d: Model(d, table=table, eq3=eq3)    # noqa: E731
+    n, size = write_page(table, a.out, model=model)
     print(f"{n} depths written to {a.out} ({size / 1e3:.0f} kB)")
 
 

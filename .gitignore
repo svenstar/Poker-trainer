@@ -20,3 +20,5 @@ hand_log.jsonl
 range_book.html
 # The multiway guide page (python multiway_guide.py)
 multiway_guide.html
+# Three-way equity table (python solver/equity3.py, 19 MB)
+solver/preflop_equity3.npy
