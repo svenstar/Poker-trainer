@@ -17,7 +17,9 @@ The page has three tabs. Charts: the ranges. Quiz: pick depths, situations and p
 (none picked = all), get dealt a hand in one of those spots and tap your action. It's
 graded on the chart at once with the 70/30 rule (an action at 70% or more is the only right
 one, one under 30% is wrong, in between either is fine) and shows the chart with your hand
-marked. "Border hands" deals mostly hands near the edge of the range, so trash folds come
+marked. "Transitions" deals one hand through a ladder (down the stack 60 to 7 bb, across
+positions first in, or late-position battles down the stack) and then shows where the
+right action flips. "Border hands" deals mostly hands near the edge of the range, so trash folds come
 up rarely; "Weak spots first" deals the spots you miss most more often. Stats: accuracy by
 situation, position, depth and spot, with the hands you miss. It's all kept in the
 browser (localStorage). Open the page as range_book.html#quiz to start in the quiz.
