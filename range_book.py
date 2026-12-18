@@ -306,6 +306,10 @@ body{background:#fff;color:#000}.chart{background:#fff;border:1px solid #ccc}}
 <div id="qlbox" class="hidden"><div class="lbl">My leaks (from your hands: only these spots,
 the costliest most often; the filters below are ignored while it's on)</div>
 <div class="row" id="ql"></div><div class="note" id="qllist"></div></div>
+<div class="lbl">Transitions: the same hand step by step, then where the right action flips
+(down the stack: 60 to 7 bb; across positions: UTG to SB first in; battles: CO, BTN and the
+blinds, down the stack). While one is on, the other filters only pick the start spot.</div>
+<div class="row" id="qt"></div>
 <div class="lbl">Stack depth (none picked = all)</div><div class="row" id="qd"></div>
 <div class="row" id="qdg"></div>
 <div class="lbl">Situation</div><div class="row" id="qs"></div>
@@ -479,7 +483,7 @@ function isBorder(c, h){
 const GROUPS = {"Short 3-14": d=>+d<15, "Mid 15-30": d=>+d>=15&&+d<=30, "Deep 40+": d=>+d>=40};
 const OPTS = {border: "Border hands", weak: "Weak spots first", auto: "Auto next when right"};
 const LS = k => { try { return localStorage.getItem(k); } catch(e) { return null; } };
-let cfg = Object.assign({d:[], s:[], p:[], v:[], border:true, weak:false, auto:true, leaks:false},
+let cfg = Object.assign({d:[], s:[], p:[], v:[], border:true, weak:false, auto:true, leaks:false, ladder:""},
   JSON.parse(LS("rbq_cfg")||"{}"));
 // Stats from before solver quirks were graded as right are dropped (keys rbq_stats / rbq_run).
 try { localStorage.removeItem("rbq_stats"); localStorage.removeItem("rbq_run"); } catch(e) {}
@@ -525,6 +529,8 @@ function setup(){
   if (LEAKS.length){ $("qlbox").classList.remove("hidden");
     chips($("ql"), ["My leaks"], ()=>cfg.leaks, ()=>{cfg.leaks=!cfg.leaks});
     $("qllist").innerHTML = LEAKS.map(L=>L.rank+". "+L.label).join("<br>"); }
+  chips($("qt"), Object.keys(LADDERS), t=>cfg.ladder===t, t=>{cfg.ladder = cfg.ladder===t ? "" : t; lad = null;},
+    t=>LADDERS[t]);
   chips($("qd"), DEPTHS, d=>cfg.d.includes(d), d=>toggle(cfg.d,d), d=>d);
   chips($("qdg"), Object.keys(GROUPS), g=>{const ds=DEPTHS.filter(GROUPS[g]);
     return ds.length && ds.every(d=>cfg.d.includes(d)) && cfg.d.length===ds.length;},
@@ -536,6 +542,7 @@ function setup(){
   const P = pool();
   $("qpool").textContent = P.length + " charts in the mix." + (P.length?"":" Nothing fits: take a filter off.");
   const sum = x => x.length ? x.join(", ") : "all";
+  if (cfg.ladder){ $("setsum").textContent = "transitions: " + LADDERS[cfg.ladder].toLowerCase(); bar(); return; }
   if (cfg.leaks && LEAKS.length){ $("setsum").textContent = "my leaks ("+LEAKS.length+" spot families)"; bar(); return; }
   $("setsum").textContent = (cfg.d.length? cfg.d.map(d=>d).join("/")+" bb" : "all depths")+
     " · "+sum(cfg.s)+" · "+sum(cfg.p)+(cfg.v.length?" · vs "+cfg.v.join(", "):"");
@@ -552,6 +559,7 @@ function deal(h){const sh=SUITS.slice().sort(()=>Math.random()-.5);
   return h[2]==="s" ? [[h[0],sh[0]],[h[1],sh[0]]] : [[h[0],sh[0]],[h[1],sh[1]]];}
 let cur = null;
 function nextHand(){
+  if (cfg.ladder) return ladderNext();
   const P = pool(); const body = $("qbody");
   if (!P.length){ body.innerHTML = "<p class='note'>No charts fit these filters.</p>"; $("setup").open=true; return; }
   // Spots: every chart equally often, or the ones you miss more (unplayed count as weak).
@@ -568,6 +576,7 @@ function draw(){
   body.innerHTML = "";
   const box = document.createElement("div"); box.className = "q-spot";
   box.innerHTML = "<div class='q-ctx'>"+spot.d+" bb · "+ctx(spot)+"</div><div class='q-sub'>"+
+    (lad && cur.lad ? "Step "+(lad.i+1)+" of "+lad.steps.length+" · " : "")+
     spot.s+" · 8-max, big blind ante"+(SRC[spot.d]?" · "+SRC[spot.d]:"")+"</div><div class='cards'>"+
     cards.map(([r,s])=>"<div class='pc' style='color:"+s[2]+"'><span class='r'>"+(r==="T"?"10":r)+
     "</span><span class='s'>"+s[1]+"</span></div>").join("")+"</div><div class='htype'>"+h+"</div>";
@@ -604,10 +613,15 @@ function answer(k){
     (g.size ? "<br><span class='note'>Raise size: " + g.size.map(pc).join(" and ") +
     " are worth about the same this deep, so any of them is right.</span>" : "");
   body.appendChild(fb);
-  const nb = document.createElement("button"); nb.className = "next"; nb.textContent = "Next hand";
+  let last = false;
+  if (lad && cur.lad){ lad.res.push({k, g, step: lad.steps[lad.i]}); lad.i++; last = lad.i >= lad.steps.length; }
+  const nb = document.createElement("button"); nb.className = "next";
+  nb.textContent = lad && cur.lad ? (last ? "Next ladder" : "Next step") : "Next hand";
   nb.onclick = nextHand; body.appendChild(nb);
+  if (last){ body.insertBefore(ladderSummary(), nb); lad = null; }
   body.appendChild(card(spot.p, c, spot.s, spot.d, h));
-  if (g.right && cfg.auto) cur.timer = setTimeout(()=>{ if (cur && cur.done && cur.h===h) nextHand(); }, 1100);
+  if (last) nb.scrollIntoView({block:"nearest"});
+  else if (g.right && cfg.auto) cur.timer = setTimeout(()=>{ if (cur && cur.done && cur.h===h) nextHand(); }, 1100);
   else nb.scrollIntoView({block:"nearest"});
 }
 document.addEventListener("keydown", e=>{
@@ -616,6 +630,87 @@ document.addEventListener("keydown", e=>{
   const bs = [...document.querySelectorAll(".acts button")], i = +e.key - 1;
   if (!cur.done && i>=0 && i<bs.length) bs[i].click();
 });
+
+// ---------------------------------------------------------------- transitions
+// One hand through a ladder of spots: down the stack (same spot, 60 bb to 7 bb), across the
+// table (first in, UTG to SB, one depth) or a late-position battle down the stack. After the
+// last step a summary shows where the right action changes.
+const LADDERS = {depth: "Down the stack", pos: "Across positions", battle: "Late-position battles"};
+const LADDER_D = [60, 40, 30, 20, 15, 10, 7];
+const BATTLES = [["CO vs BTN", "Vs open", "BTN", "vs CO open"], ["CO vs BTN", "Vs 3-bet", "CO", "vs BTN 3-bet"],
+  ["BTN vs blinds", "Vs open", "SB", "vs BTN open"], ["BTN vs blinds", "Vs open", "BB", "vs BTN open"],
+  ["BTN vs blinds", "Vs 3-bet", "BTN", "vs SB 3-bet"], ["BTN vs blinds", "Vs 3-bet", "BTN", "vs BB 3-bet"],
+  ["SB vs BB", "First in", "SB", "First in"], ["BB vs SB", "Vs open", "BB", "vs SB open"],
+  ["BB vs SB", "Vs limp", "BB", "vs SB limp"]];
+let lad = null;
+function findChart(d, s, p, line){
+  const L = ((DATA[d]||{})[s]||{})[p] || []; return L.find(c=>c.line===line) || null; }
+function nearDepths(want){
+  // The nearest depth that has charts for each wanted depth, each used once, deepest first.
+  const have = DEPTHS.map(Number), out = [];
+  for (const w of want){ const n = have.reduce((a,b)=>Math.abs(b-w)<Math.abs(a-w)?b:a);
+    if (Math.abs(n-w) <= Math.max(2, w*0.2) && !out.includes(n)) out.push(n); }
+  return out.map(String);
+}
+function topLabel(c, h){
+  const f = freqs(c, h), ok = rightSet(f);
+  return ok.map(i=>c.actions[i][0]).join(" / ");
+}
+function buildLadder(){
+  const kind = cfg.ladder, starts = [];
+  if (kind === "pos"){
+    const ds = (cfg.d.length ? cfg.d : nearDepths([60, 40, 30, 20, 15, 10]));
+    for (const d of ds){
+      const steps = POS.slice(0, 7).map(p=>({d, s: "First in", p, c: findChart(d, "First in", p, "First in")}))
+        .filter(x=>x.c);
+      if (steps.length >= 4) starts.push({title: d+" bb first in, UTG to SB", steps});
+    }
+  } else {
+    let lines = [];
+    if (kind === "battle") lines = BATTLES.map(b=>({name: b[0], s: b[1], p: b[2], line: b[3]}));
+    else for (const d of DEPTHS) for (const s of SITS){ if (s==="Other lines") continue;
+      if (cfg.s.length && !cfg.s.includes(s)) continue;
+      for (const p of POS){ if (cfg.p.length && !cfg.p.includes(p)) continue;
+        for (const c of ((DATA[d]||{})[s]||{})[p]||[])
+          if (!lines.some(x=>x.s===s && x.p===p && x.line===c.line)) lines.push({s, p, line: c.line}); } }
+    const ds = nearDepths(LADDER_D);
+    for (const L of lines){
+      const steps = ds.map(d=>({d, s: L.s, p: L.p, c: findChart(d, L.s, L.p, L.line)})).filter(x=>x.c);
+      if (steps.length >= 3) starts.push({title: (L.name ? L.name+": " : "")+L.p+" "+
+        (L.line==="First in" ? "first in" : L.line)+", "+steps[0].d+" to "+steps[steps.length-1].d+" bb", steps});
+    }
+  }
+  if (!starts.length) return null;
+  const pick = starts[Math.floor(Math.random()*starts.length)];
+  // A hand that's dealt in every step, preferring one whose right action changes on the way.
+  const hands = GRID.flat().filter(h=>pick.steps.every(x=>!isOut(x.c, h)));
+  const flips = h=>{ let n = 0, prev = null; for (const x of pick.steps){ const t = topLabel(x.c, h);
+    if (prev !== null && t !== prev) n++; prev = t; } return n; };
+  const h = pickW(hands, x=>COMBOS(x) * (flips(x) ? 1 : 0.03));
+  return {title: pick.title, steps: pick.steps, i: 0, h, cards: deal(h), res: []};
+}
+function ladderNext(){
+  if (!lad){ lad = buildLadder();
+    if (!lad){ $("qbody").innerHTML = "<p class='note'>No ladder fits these filters.</p>"; $("setup").open = true; return; } }
+  const x = lad.steps[lad.i];
+  cur = {spot: {d: x.d, s: x.s, p: x.p, c: x.c, key: x.d+"|"+x.c.spot}, h: lad.h, cards: lad.cards,
+         done: false, t: Date.now(), lad: true};
+  draw();
+}
+function ladderSummary(){
+  const box = document.createElement("div"); box.className = "chart";
+  const lab = x=>lad.steps.length && lad.steps.every(y=>y.p===lad.steps[0].p) ? x.step.d+" bb" : x.step.p;
+  let flips = [], prev = null, right = 0;
+  const rows = lad.res.map(x=>{ const c = x.step.c, t = topLabel(c, lad.h); right += x.g.right;
+    if (prev !== null && t !== prev.t) flips.push(prev.l+" → "+lab(x)+": "+prev.t+" → "+t);
+    prev = {t, l: lab(x)};
+    return "<tr><td>"+lab(x)+"</td><td>"+c.actions[x.k][0]+"</td><td>"+t+"</td><td class='n'>"+
+      (x.g.right ? "✓" : "✗")+"</td></tr>"; });
+  box.innerHTML = "<h2>"+lad.h+": "+lad.title+"</h2><p>"+right+" of "+lad.res.length+" right. "+
+    (flips.length ? "The right action changes at: <br>"+flips.join("<br>") : "The right action is the same all the way.")+
+    "</p><table><tr><th>Step</th><th>You</th><th>Chart</th><th class='n'></th></tr>"+rows.join("")+"</table>";
+  return box;
+}
 
 // ---------------------------------------------------------------- stats
 function pct(r,n){return n? Math.round(100*r/n)+"%" : "–";}
