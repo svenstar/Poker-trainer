@@ -108,3 +108,10 @@ def test_page_with_leaks(tmp_path):
     page = out.read_text()
     assert "My leaks" in page and "__LEAKS__" not in page
     assert leaks[0]["lo"] == leaks[0]["hi"] == 15.0          # no charts under 10 bb: nearest
+
+
+def test_extra_leak():
+    import range_book
+    L = range_book.extra_leak("Vs limp|6-12|CO,BTN|Jam over a loose limper")
+    assert L["s"] == "Vs limp" and L["p"] == ["CO", "BTN"] and (L["lo"], L["hi"]) == (6, 12)
+    assert range_book.extra_leak("vs limp|<10||")["p"] == range_book.POSITIONS

@@ -493,7 +493,8 @@ function save(){ try { localStorage.setItem("rbq_cfg",JSON.stringify(cfg));
 // The other players in a chart's line ("vs BTN open" -> BTN, "vs UTG, LJ limps" -> UTG, LJ).
 function villains(c){ return c.line.split(",").join(" ").split(" ").filter(t=>POS.includes(t)); }
 function leakOf(d, s, p, c){
-  return LEAKS.find(L=>+d>=L.lo && +d<=L.hi && s===L.s && p===L.p &&
+  return LEAKS.find(L=>+d>=L.lo && +d<=L.hi && s===L.s &&
+    (Array.isArray(L.p) ? L.p.includes(p) : p===L.p) &&
     (!L.v.length || villains(c).some(v=>L.v.includes(v))));
 }
 function pool(){
@@ -697,6 +698,19 @@ def load_leaks(path, top=10):
     return out
 
 
+def extra_leak(text, rank=1, top=10):
+    """'Vs limp|6-12|CO,BTN,SB|label' -> a My leaks family (any of those positions; an
+    empty position list means every position)."""
+    sit, band, pos, label = (text.split("|") + ["", "", "", ""])[:4]
+    s = SITUATION_NAMES.get(sit.strip().lower())
+    if not s:
+        raise ValueError(f"unknown situation {sit!r}: one of {sorted(set(SITUATION_NAMES.values()))}")
+    lo, hi = depth_band(band)
+    p = [x.strip() for x in pos.split(",") if x.strip()] or POSITIONS[:]
+    return {"rank": rank, "label": label.strip() or f"{s} at {band} bb", "lo": lo, "hi": hi,
+            "s": s, "p": p, "v": [], "w": max(1, top + 1 - rank)}
+
+
 def write_page(table, out, all_lines=False, leaks=None):
     data = page_data(table, None if all_lines else MAIN)
     depths = sorted(float(d) for d in data)
@@ -723,9 +737,17 @@ def main():
     ap.add_argument("--all-lines", action="store_true", help="also squeezes, 4-bets, ...")
     ap.add_argument("--leaks", metavar="LEAK_MAP_JSON",
                     help="add a 'My leaks' quiz option from a leak map (histories/leak_map.json)")
+    ap.add_argument("--add-leak", action="append", default=[], metavar="SIT|BAND|POS|LABEL",
+                    help="add a My leaks family, e.g. 'Vs limp|6-12|CO,BTN,SB|Jam over a "
+                         "loose limper' (put first, weighted as the top leak)")
     a = ap.parse_args()
     print("Reading your ranges (my_ranges, study_ranges)...")
     leaks = load_leaks(a.leaks) if a.leaks else None
+    if a.add_leak:
+        extra = [extra_leak(t, rank=k + 1) for k, t in enumerate(a.add_leak)]
+        for lk in leaks or []:
+            lk["rank"] += len(extra)
+        leaks = extra + (leaks or [])
     n, size = write_page(load_table(), a.out, a.all_lines, leaks)
     print(f"{n} charts written to {a.out} ({size / 1e6:.1f} MB)")
 
