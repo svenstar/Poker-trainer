@@ -123,3 +123,13 @@ def test_page_has_transitions(tmp_path):
     range_book.write_page(range_book.load_table(), out)
     html = out.read_text(encoding="utf-8")
     assert "function buildLadder" in html and "Late-position battles" in html
+
+
+def test_50bb_hidden_by_default(tmp_path):
+    import range_book
+    t = range_book.load_table()
+    out = tmp_path / "rb.html"
+    range_book.write_page(t, out)
+    assert '"50":{' not in out.read_text(encoding="utf-8")
+    range_book.write_page(t, out, hide=())
+    assert '"50":{' in out.read_text(encoding="utf-8")

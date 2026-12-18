@@ -38,6 +38,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FOLDERS = ("my_ranges", "study_ranges")      # later ones win, as in the trainer
+# Depths left out of the page: the 50 bb sim is an unfinished snapshot (PREFLOP_SOURCES.md);
+# between 40 and 60 bb use the nearer of those charts. --show-depth 50 puts it back.
+HIDDEN_DEPTHS = (50.0,)
 RANKS = "AKQJT98765432"
 POSITIONS = ["UTG", "UTG1", "LJ", "HJ", "CO", "BTN", "SB", "BB"]
 SITUATIONS = ["First in", "Vs open", "Vs 3-bet", "Vs jam", "Vs 3-bet jam", "Vs limp",
@@ -808,7 +811,11 @@ def extra_leak(text, rank=1, top=10):
             "s": s, "p": p, "v": [], "w": max(1, top + 1 - rank)}
 
 
-def write_page(table, out, all_lines=False, leaks=None):
+def write_page(table, out, all_lines=False, leaks=None, hide=HIDDEN_DEPTHS):
+    if hide:
+        table = {spot: {d: v for d, v in depths.items() if d not in hide}
+                 for spot, depths in table.items()}
+        table = {spot: depths for spot, depths in table.items() if depths}
     data = page_data(table, None if all_lines else MAIN)
     depths = sorted(float(d) for d in data)
     for lk in leaks or []:
@@ -837,6 +844,8 @@ def main():
     ap.add_argument("--add-leak", action="append", default=[], metavar="SIT|BAND|POS|LABEL",
                     help="add a My leaks family, e.g. 'Vs limp|6-12|CO,BTN,SB|Jam over a "
                          "loose limper' (put first, weighted as the top leak)")
+    ap.add_argument("--show-depth", type=float, action="append", default=[],
+                    help="show a depth that is hidden by default (50: the unfinished sim)")
     a = ap.parse_args()
     print("Reading your ranges (my_ranges, study_ranges)...")
     leaks = load_leaks(a.leaks) if a.leaks else None
@@ -845,7 +854,8 @@ def main():
         for lk in leaks or []:
             lk["rank"] += len(extra)
         leaks = extra + (leaks or [])
-    n, size = write_page(load_table(), a.out, a.all_lines, leaks)
+    hide = tuple(d for d in HIDDEN_DEPTHS if d not in a.show_depth)
+    n, size = write_page(load_table(), a.out, a.all_lines, leaks, hide)
     print(f"{n} charts written to {a.out} ({size / 1e6:.1f} MB)")
 
 
