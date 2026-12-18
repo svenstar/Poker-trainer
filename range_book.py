@@ -303,6 +303,9 @@ body{background:#fff;color:#000}.chart{background:#fff;border:1px solid #ccc}}
 <main id="out"></main>
 <main id="quiz" class="hidden">
 <details id="setup"><summary>Spots to practise: <span id="setsum"></span></summary>
+<div id="qlbox" class="hidden"><div class="lbl">My leaks (from your hands: only these spots,
+the costliest most often; the filters below are ignored while it's on)</div>
+<div class="row" id="ql"></div><div class="note" id="qllist"></div></div>
 <div class="lbl">Stack depth (none picked = all)</div><div class="row" id="qd"></div>
 <div class="row" id="qdg"></div>
 <div class="lbl">Situation</div><div class="row" id="qs"></div>
@@ -317,7 +320,7 @@ body{background:#fff;color:#000}.chart{background:#fff;border:1px solid #ccc}}
 <div id="tip"></div>
 <script>
 const DATA = __DATA__;
-const SITS = __SITS__, POS = __POS__, SRC = __SRC__;
+const SITS = __SITS__, POS = __POS__, SRC = __SRC__, LEAKS = __LEAKS__;
 const GRID = __GRID__;
 const DEPTHS = Object.keys(DATA).sort((a,b)=>a-b);
 let st = {d: DEPTHS[0], s: "First in", h: "All", tab: "C"};
@@ -476,7 +479,7 @@ function isBorder(c, h){
 const GROUPS = {"Short 3-14": d=>+d<15, "Mid 15-30": d=>+d>=15&&+d<=30, "Deep 40+": d=>+d>=40};
 const OPTS = {border: "Border hands", weak: "Weak spots first", auto: "Auto next when right"};
 const LS = k => { try { return localStorage.getItem(k); } catch(e) { return null; } };
-let cfg = Object.assign({d:[], s:[], p:[], v:[], border:true, weak:false, auto:true},
+let cfg = Object.assign({d:[], s:[], p:[], v:[], border:true, weak:false, auto:true, leaks:false},
   JSON.parse(LS("rbq_cfg")||"{}"));
 // Stats from before solver quirks were graded as right are dropped (keys rbq_stats / rbq_run).
 try { localStorage.removeItem("rbq_stats"); localStorage.removeItem("rbq_run"); } catch(e) {}
@@ -489,8 +492,23 @@ function save(){ try { localStorage.setItem("rbq_cfg",JSON.stringify(cfg));
   localStorage.setItem("rbq2_stats",JSON.stringify(stats));localStorage.setItem("rbq2_run",JSON.stringify(run)); } catch(e) {} }
 // The other players in a chart's line ("vs BTN open" -> BTN, "vs UTG, LJ limps" -> UTG, LJ).
 function villains(c){ return c.line.split(",").join(" ").split(" ").filter(t=>POS.includes(t)); }
+function leakOf(d, s, p, c){
+  return LEAKS.find(L=>+d>=L.lo && +d<=L.hi && s===L.s &&
+    (Array.isArray(L.p) ? L.p.includes(p) : p===L.p) &&
+    (!L.v.length || villains(c).some(v=>L.v.includes(v))));
+}
 function pool(){
   const out = [];
+  if (cfg.leaks && LEAKS.length){
+    for (const d of DEPTHS) for (const s of SITS){ const S = (DATA[d]||{})[s]; if (!S) continue;
+      for (const p of POS){ if (!S[p]) continue;
+        for (const c of S[p]){ const L = leakOf(d, s, p, c);
+          if (L) out.push({d, s, p, c, key: d+"|"+c.spot, L}); } } }
+    // Each family gets its rank's share, however many charts it has.
+    const n = new Map(); for (const x of out) n.set(x.L, (n.get(x.L)||0) + 1);
+    for (const x of out) x.w = x.L.w / n.get(x.L);
+    return out;
+  }
   for (const d of DEPTHS){ if (cfg.d.length && !cfg.d.includes(d)) continue;
     for (const s of SITS){ if (s==="Other lines" || (cfg.s.length && !cfg.s.includes(s))) continue;
       const S = (DATA[d]||{})[s]; if (!S) continue;
@@ -504,6 +522,9 @@ function chips(el, items, on, f, lab){el.innerHTML="";for(const it of items){
   const b=document.createElement("button");b.textContent=lab?lab(it):it;
   if(on(it))b.className="on";b.onclick=()=>{f(it);save();setup();};el.appendChild(b)}}
 function setup(){
+  if (LEAKS.length){ $("qlbox").classList.remove("hidden");
+    chips($("ql"), ["My leaks"], ()=>cfg.leaks, ()=>{cfg.leaks=!cfg.leaks});
+    $("qllist").innerHTML = LEAKS.map(L=>L.rank+". "+L.label).join("<br>"); }
   chips($("qd"), DEPTHS, d=>cfg.d.includes(d), d=>toggle(cfg.d,d), d=>d);
   chips($("qdg"), Object.keys(GROUPS), g=>{const ds=DEPTHS.filter(GROUPS[g]);
     return ds.length && ds.every(d=>cfg.d.includes(d)) && cfg.d.length===ds.length;},
@@ -515,6 +536,7 @@ function setup(){
   const P = pool();
   $("qpool").textContent = P.length + " charts in the mix." + (P.length?"":" Nothing fits: take a filter off.");
   const sum = x => x.length ? x.join(", ") : "all";
+  if (cfg.leaks && LEAKS.length){ $("setsum").textContent = "my leaks ("+LEAKS.length+" spot families)"; bar(); return; }
   $("setsum").textContent = (cfg.d.length? cfg.d.map(d=>d).join("/")+" bb" : "all depths")+
     " · "+sum(cfg.s)+" · "+sum(cfg.p)+(cfg.v.length?" · vs "+cfg.v.join(", "):"");
   bar();
@@ -533,8 +555,8 @@ function nextHand(){
   const P = pool(); const body = $("qbody");
   if (!P.length){ body.innerHTML = "<p class='note'>No charts fit these filters.</p>"; $("setup").open=true; return; }
   // Spots: every chart equally often, or the ones you miss more (unplayed count as weak).
-  const spot = pickW(P, x=>{ if(!cfg.weak) return 1; const r=stats[x.key];
-    return r ? 0.2 + (r.n - r.r + 1)/(r.n + 2) * 3 : 2; });
+  const spot = pickW(P, x=>(x.w || 1) * (()=>{ if(!cfg.weak) return 1; const r=stats[x.key];
+    return r ? 0.2 + (r.n - r.r + 1)/(r.n + 2) * 3 : 2; })());
   const hands = GRID.flat();
   const h = pickW(hands, x=>isOut(spot.c, x) ? 0 : COMBOS(x) * (cfg.border ? (isBorder(spot.c, x) ? 1 : 0.04) : 1));
   cur = {spot, h, cards: deal(h), done: false, t: Date.now()};
@@ -640,9 +662,66 @@ tab(location.hash==="#quiz" ? "Q" : location.hash==="#stats" ? "S" : (LS("rbq_ta
 """
 
 
-def write_page(table, out, all_lines=False):
+SITUATION_NAMES = {"first in": "First in", "sb first in": "First in", "vs open": "Vs open",
+                   "vs 3-bet": "Vs 3-bet", "vs 3-bet+": "Vs 3-bet", "vs jam": "Vs jam",
+                   "vs 3-bet jam": "Vs 3-bet jam", "vs limp": "Vs limp"}
+
+
+def depth_band(band):
+    """'<10', '10-15', '60+' -> (lowest, highest) depth in bb."""
+    band = band.replace("&lt;", "<").strip()
+    if band.startswith("<"):
+        return 0.0, float(band[1:]) - 0.01
+    if band.endswith("+"):
+        return float(band[:-1]), 1000.0
+    lo, hi = band.split("-")
+    return float(lo), float(hi)
+
+
+def load_leaks(path, top=10):
+    """The quiz's "My leaks" families from a leak map (histories/leak_map.json): each is a
+    depth band, your position, the situation and the openers, weighted by its rank."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    out = []
+    for g in data.get("top", [])[:top]:
+        sit = SITUATION_NAMES.get(str(g.get("situation", "")).lower())
+        if not sit:
+            continue
+        lo, hi = depth_band(g["depth_band"])
+        dirs = g.get("direction") or {}
+        main = max(dirs, key=dirs.get) if dirs else ""
+        label = (f"{g['hero_position']} {sit.lower()} at {g['depth_band'].replace('&lt;', '<')} bb"
+                 + (f": {g['mistakes']} of {g['decisions']} wrong, mostly {main}" if main else ""))
+        out.append({"rank": g.get("rank", len(out) + 1), "label": label, "lo": lo, "hi": hi,
+                    "s": sit, "p": g["hero_position"], "v": g.get("opener_positions") or [],
+                    "w": max(1, top + 1 - g.get("rank", len(out) + 1))})
+    return out
+
+
+def extra_leak(text, rank=1, top=10):
+    """'Vs limp|6-12|CO,BTN,SB|label' -> a My leaks family (any of those positions; an
+    empty position list means every position)."""
+    sit, band, pos, label = (text.split("|") + ["", "", "", ""])[:4]
+    s = SITUATION_NAMES.get(sit.strip().lower())
+    if not s:
+        raise ValueError(f"unknown situation {sit!r}: one of {sorted(set(SITUATION_NAMES.values()))}")
+    lo, hi = depth_band(band)
+    p = [x.strip() for x in pos.split(",") if x.strip()] or POSITIONS[:]
+    return {"rank": rank, "label": label.strip() or f"{s} at {band} bb", "lo": lo, "hi": hi,
+            "s": s, "p": p, "v": [], "w": max(1, top + 1 - rank)}
+
+
+def write_page(table, out, all_lines=False, leaks=None):
     data = page_data(table, None if all_lines else MAIN)
+    depths = sorted(float(d) for d in data)
+    for lk in leaks or []:
+        # A band with no charts (say under 10 bb without the short-stack charts) uses the
+        # nearest depth that has some, as the leak map's grading did.
+        if depths and not any(lk["lo"] <= d <= lk["hi"] for d in depths):
+            near = min(depths, key=lambda d: min(abs(d - lk["lo"]), abs(d - lk["hi"])))
+            lk["lo"] = lk["hi"] = near
     html = (PAGE.replace("__DATA__", json.dumps(data, separators=(",", ":")))
+            .replace("__LEAKS__", json.dumps(leaks or []))
             .replace("__SITS__", json.dumps(SITUATIONS if all_lines else MAIN))
             .replace("__POS__", json.dumps(POSITIONS))
             .replace("__SRC__", json.dumps({f"{d:g}": v for d, v in SOURCES.items()}))
@@ -656,9 +735,20 @@ def main():
     ap = argparse.ArgumentParser(description="Every preflop range as a page.")
     ap.add_argument("--out", default=str(HERE / "range_book.html"))
     ap.add_argument("--all-lines", action="store_true", help="also squeezes, 4-bets, ...")
+    ap.add_argument("--leaks", metavar="LEAK_MAP_JSON",
+                    help="add a 'My leaks' quiz option from a leak map (histories/leak_map.json)")
+    ap.add_argument("--add-leak", action="append", default=[], metavar="SIT|BAND|POS|LABEL",
+                    help="add a My leaks family, e.g. 'Vs limp|6-12|CO,BTN,SB|Jam over a "
+                         "loose limper' (put first, weighted as the top leak)")
     a = ap.parse_args()
     print("Reading your ranges (my_ranges, study_ranges)...")
-    n, size = write_page(load_table(), a.out, a.all_lines)
+    leaks = load_leaks(a.leaks) if a.leaks else None
+    if a.add_leak:
+        extra = [extra_leak(t, rank=k + 1) for k, t in enumerate(a.add_leak)]
+        for lk in leaks or []:
+            lk["rank"] += len(extra)
+        leaks = extra + (leaks or [])
+    n, size = write_page(load_table(), a.out, a.all_lines, leaks)
     print(f"{n} charts written to {a.out} ({size / 1e6:.1f} MB)")
 
 

@@ -74,3 +74,44 @@ def test_audit_flags_order_and_position():
     assert any("A2s plays 100% but the better A3s 0%" in t for _, t in out["order"])
     assert any("CO opens" in t for _, t in out["position"])
     assert not out["sums"]
+
+
+def test_leak_families(tmp_path):
+    import json
+    import range_book as rb
+    f = tmp_path / "leak_map.json"
+    f.write_text(json.dumps({"top": [
+        {"rank": 1, "depth_band": "20-30", "hero_position": "HJ", "situation": "vs open",
+         "opener_positions": ["UTG"], "decisions": 30, "mistakes": 5,
+         "direction": {"too loose (call)": 3, "too tight": 1}},
+        {"rank": 2, "depth_band": "&lt;10", "hero_position": "CO", "situation": "first in",
+         "opener_positions": [], "decisions": 11, "mistakes": 2, "direction": {}},
+        {"rank": 3, "depth_band": "60+", "hero_position": "SB", "situation": "SB first in",
+         "opener_positions": [], "decisions": 8, "mistakes": 6, "direction": {}},
+        {"rank": 4, "depth_band": "20-30", "hero_position": "BB", "situation": "something new",
+         "opener_positions": [], "decisions": 1, "mistakes": 1, "direction": {}}]}))
+    leaks = rb.load_leaks(f)
+    assert [lk["p"] for lk in leaks] == ["HJ", "CO", "SB"]          # unknown situation skipped
+    assert leaks[0]["s"] == "Vs open" and (leaks[0]["lo"], leaks[0]["hi"]) == (20, 30)
+    assert leaks[0]["label"].endswith("mostly too loose (call)")
+    assert leaks[1]["hi"] < 10 and leaks[2]["s"] == "First in" and leaks[2]["hi"] >= 1000
+    assert leaks[0]["w"] > leaks[1]["w"] > leaks[2]["w"]
+
+
+def test_page_with_leaks(tmp_path):
+    import range_book as rb
+    table = {"CO": {15.0: {"raise_29pct": {"AA": 1.0}}, 40.0: {"raise_29pct": {"AA": 1.0}}}}
+    leaks = [{"rank": 1, "label": "CO first in at <10 bb", "lo": 0.0, "hi": 9.99,
+              "s": "First in", "p": "CO", "v": [], "w": 10}]
+    out = tmp_path / "rb.html"
+    rb.write_page(table, out, leaks=leaks)
+    page = out.read_text()
+    assert "My leaks" in page and "__LEAKS__" not in page
+    assert leaks[0]["lo"] == leaks[0]["hi"] == 15.0          # no charts under 10 bb: nearest
+
+
+def test_extra_leak():
+    import range_book
+    L = range_book.extra_leak("Vs limp|6-12|CO,BTN|Jam over a loose limper")
+    assert L["s"] == "Vs limp" and L["p"] == ["CO", "BTN"] and (L["lo"], L["hi"]) == (6, 12)
+    assert range_book.extra_leak("vs limp|<10||")["p"] == range_book.POSITIONS
