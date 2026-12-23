@@ -15,7 +15,7 @@ def test_classify():
     assert R.classify("SB_BTNa") == ("Vs jam", "SB", "vs BTN jam")
     assert R.classify("CO_COr_BBa") == ("Vs 3-bet jam", "CO", "vs BB 3-bet jam")
     assert R.classify("BB_SBc") == ("Vs limp", "BB", "vs SB limp")
-    assert R.classify("BB_HJr_COc")[2] == "HJ opens, CO calls"
+    assert R.classify("BB_HJr_COc")[2] == "vs HJ open, CO calls"
     assert R.classify("UTG_UTGr_UTG1r_UTGr_UTG1a")[2] == \
         "UTG opens, UTG1 3-bets, UTG 4-bets, UTG1 jams"
     assert R.classify("bb_vs_raise") is None
@@ -133,3 +133,9 @@ def test_50bb_hidden_by_default(tmp_path):
     assert '"50":{' not in out.read_text(encoding="utf-8")
     range_book.write_page(t, out, hide=())
     assert '"50":{' in out.read_text(encoding="utf-8")
+
+
+def test_multiway_situations():
+    import range_book as R
+    assert R.classify("BB_COr_BTNc") == ("Vs open + caller", "BB", "vs CO open, BTN calls")
+    assert R.classify("CO_COr_BTNc_BBr") == ("Vs squeeze", "CO", "vs BB squeeze (BTN called)")
