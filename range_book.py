@@ -10,8 +10,10 @@ where both have a spot), the same ones the trainer's bots play. In the trainer: 
     python range_book.py --out ~/Desktop/ranges.html
 
 Situations: first in (RFI), facing an open, facing a 3-bet after your open, facing a
-first-in all-in, facing a 3-bet all-in after your open, facing limps; "other lines" are
-the rest (squeezes, calls behind, 4-bets...).
+first-in all-in, facing a 3-bet all-in after your open, facing limps, facing an open
+plus a caller (in these Monker trees only the BB may flat behind a caller; other seats
+squeeze or fold), facing a squeeze after your open; "other lines" are the rest (4-bets,
+jams with callers...).
 
 The page has three tabs. Charts: the ranges. Quiz: pick depths, situations and positions
 (none picked = all), get dealt a hand in one of those spots and tap your action. It's
@@ -44,7 +46,7 @@ HIDDEN_DEPTHS = (50.0,)
 RANKS = "AKQJT98765432"
 POSITIONS = ["UTG", "UTG1", "LJ", "HJ", "CO", "BTN", "SB", "BB"]
 SITUATIONS = ["First in", "Vs open", "Vs 3-bet", "Vs jam", "Vs 3-bet jam", "Vs limp",
-              "Other lines"]
+              "Vs open + caller", "Vs squeeze", "Other lines"]
 MAIN = SITUATIONS[:-1]
 TOKEN = re.compile(r"^(UTG1|UTG|LJ|HJ|CO|BTN|SB|BB)([rca])$")
 # Where each depth's ranges come from (my_ranges/README.txt): shown with the charts.
@@ -103,6 +105,11 @@ def classify(spot):
         return "Vs 3-bet", hero, f"vs {toks[1][0]} 3-bet"
     if len(toks) == 2 and toks[0] == (hero, "r") and toks[1][1] == "a":
         return "Vs 3-bet jam", hero, f"vs {toks[1][0]} 3-bet jam"
+    if len(toks) == 2 and toks[0][1] == "r" and toks[0][0] != hero and toks[1][1] == "c":
+        return "Vs open + caller", hero, f"vs {toks[0][0]} open, {toks[1][0]} calls"
+    if (len(toks) == 3 and toks[0] == (hero, "r") and toks[1][1] == "c"
+            and toks[2][1] == "r"):
+        return "Vs squeeze", hero, f"vs {toks[2][0]} squeeze ({toks[1][0]} called)"
     if all(a == "c" for _, a in toks):
         return "Vs limp", hero, "vs " + ", ".join(p for p, _ in toks) + (
             " limp" if len(toks) == 1 else " limps")
@@ -764,7 +771,9 @@ tab(location.hash==="#quiz" ? "Q" : location.hash==="#stats" ? "S" : (LS("rbq_ta
 
 SITUATION_NAMES = {"first in": "First in", "sb first in": "First in", "vs open": "Vs open",
                    "vs 3-bet": "Vs 3-bet", "vs 3-bet+": "Vs 3-bet", "vs jam": "Vs jam",
-                   "vs 3-bet jam": "Vs 3-bet jam", "vs limp": "Vs limp"}
+                   "vs 3-bet jam": "Vs 3-bet jam", "vs limp": "Vs limp",
+                   "vs open +caller": "Vs open + caller", "vs open + caller": "Vs open + caller",
+                   "vs squeeze": "Vs squeeze"}
 
 
 def depth_band(band):
